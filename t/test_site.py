@@ -124,7 +124,8 @@ def test_files(pages, tree):
             assert url not in pages  # linked as their target
         elif content is not None:
             assert pages[url + "?raw"].content == content
-            code = pages[url].text.split('<td class="code">')[1].split("</td>")[0]
+            blocks = re.findall(r'<div class="code">(.*?)</div>', pages[url].text, re.S)
+            code = "".join(blocks)
             code = html.unescape(re.sub("<.*?>", "", code))
             text = repo.decode(content.removeprefix(b"\xef\xbb\xbf").replace(b"\r\n", b"\n"))
             text = text.replace("\r", "\n")

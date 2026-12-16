@@ -21,7 +21,6 @@ import os
 from collections import namedtuple
 from collections.abc import Callable
 from itertools import groupby
-from re import sub
 from typing import Any
 from urllib import parse
 
@@ -482,7 +481,16 @@ def generate_raw_source(resp, query, project, version, path):
         resp.set_header("Content-Security-Policy", "sandbox; default-src 'none'")
 
 
+# Number of lines in each block of a source page, see format_code()
+LINES_PER_BLOCK = 100
+
+
 # Guesses file format based on filename, returns code formatted as HTML
+#
+# Lines are grouped in blocks, which each have their line numbers and their code. Browsers
+# skip the layout of blocks that are off-screen (see content-visibility in style.css).
+# Otherwise, they need a lot of time on big files, for example on each change of zoom level.
+# The code is not in <pre> elements, as Firefox adds an empty line between them when copying.
 def format_code(filename: str, code: str, links: list[Link]) -> str:
     import pygments
     import pygments.lexers
@@ -499,16 +507,25 @@ def format_code(filename: str, code: str, links: list[Link]) -> str:
         lexer = pygments.lexers.get_lexer_by_name("text")
 
     lexer.stripnl = False
-    formatter = LinkFormatter(
-        links,
-        # Adds line numbers column to output
-        linenos=True,
-        # Wraps line numbers in link (a) tags
-        anchorlinenos=True,
-        # Wraps each line in a span tag with id='codeline-{line_number}'
-        linespans="codeline",
-    )
-    return pygments.highlight(code, lexer, formatter)
+    # Pygments closes its tags at the end of each line, so lines can be split
+    formatter = LinkFormatter(links, nowrap=True)
+    lines = pygments.highlight(code, lexer, formatter).removesuffix("\n").split("\n")
+
+    digits = len(str(len(lines)))
+    # Length of the longest line, to reserve the width of the page
+    columns = max(len(line.expandtabs(8)) for line in code.split("\n"))
+    result = [f'<div class="highlight" style="--digits: {digits}; --columns: {columns}">\n']
+    for start in range(0, len(lines), LINES_PER_BLOCK):
+        block = list(enumerate(lines[start : start + LINES_PER_BLOCK], start + 1))
+        result += [
+            f'<div class="code-block" style="--lines: {len(block)}">\n<div class="linenos">',
+            *(f'<a id="L{n}" href="#L{n}">{n}</a>' for n, _ in block),
+            '</div>\n<div class="code">',
+            *(f'<span id="codeline-{n}">{line}\n</span>' for n, line in block),
+            "</div>\n</div>\n",
+        ]
+    result.append("</div>\n")
+    return "".join(result)
 
 
 # Generate formatted HTML of a file, with links (for ex. to identifiers)
@@ -538,10 +555,7 @@ def generate_source(q: Query, project: str, version: str, path: str) -> str:
         ),
     )
 
-    html_code_block = format_code(fname, code, get_links(filter_ctx, PROJECTS[project], code))
-
-    # Replace line numbers by links to the corresponding line in the current file
-    return sub(r'href="#codeline-(\d+)', 'name="L\\1" id="L\\1" href="#L\\1', html_code_block)
+    return format_code(fname, code, get_links(filter_ctx, PROJECTS[project], code))
 
 
 # Represents a file entry in git tree

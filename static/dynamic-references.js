@@ -2,8 +2,9 @@
 
 function showPopup(referencePopup, target) {
   let targetRect = target.getBoundingClientRect();
-  let x = target.offsetLeft;
-  let y = target.offsetTop + targetRect.height;
+  let parentRect = referencePopup.parentElement.getBoundingClientRect();
+  let x = targetRect.left - parentRect.left;
+  let y = targetRect.bottom - parentRect.top;
 
   referencePopup.style.visibility = "visible";
   referencePopup.style.display = "block";
@@ -15,7 +16,7 @@ function showPopup(referencePopup, target) {
   let referenceRect = referencePopup.getBoundingClientRect();
 
   if((referenceRect.top + referenceRect.height) > window.innerHeight) {
-    referencePopup.style.top = `${target.offsetTop - referenceRect.height}px`;
+    referencePopup.style.top = `${targetRect.top - parentRect.top - referenceRect.height}px`;
   }
 
   if((referenceRect.left + referenceRect.width) > window.innerWidth) {

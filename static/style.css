@@ -801,71 +801,89 @@ h2 {
 
 .lxrcode {
   position: relative;
+  height: 100%;
 }
-.lxrcode pre {
-  margin: 0;
-  padding-top: 1em;
-  padding-bottom: 4em;
+/* --digits, --columns and --lines are set by format_code() in web.py */
+.highlight {
+  display: flex;
+  flex-direction: column;
   min-height: 100%;
+  min-width: calc((var(--digits) + var(--columns)) * 1ch + 3em);
+  font-family: 'Ubuntu Mono', monospace;
+  font-size: 0.9em;
+  line-height: 1.2;
 }
-
-.lxrcode pre * {
+/* Off-screen blocks are skipped by the browser. All lines have the same height,
+ * so the space to reserve for them is known. */
+.code-block {
+  --top: 0em;
+  --bottom: 0em;
+  display: flex;
+  content-visibility: auto;
+  contain-intrinsic-height: calc(var(--lines) * 1.2em + var(--top) + var(--bottom));
+}
+.code-block:first-child {
+  --top: 1em;
+}
+.code-block:last-child {
+  --bottom: 4em;
+  flex: 1;
+}
+.code-block .linenos,
+.code-block .code {
+  margin: 0;
+  padding-top: var(--top);
+  padding-bottom: var(--bottom);
+}
+.code-block .code {
+  flex: 1;
+  /* Otherwise, Firefox computes the minimum width of the text of all blocks,
+   * even of the skipped ones. That is most of the time spent on a zoom. */
+  min-width: 0;
+}
+.code-block .code * {
   vertical-align: top;
 }
-
-.lxrcode,
-.highlighttable,
-.linenodiv,
-.highlight {
-  height: 100%;
-}
-
+.code-block .linenos a,
 span[id^='codeline-'] {
   display: block;
+  height: 1.2em;
+}
+span[id^='codeline-'] {
   padding-left: 1em;
 }
-
 span[id^='codeline-'].line-highlight {
-  width: 100%;
-  height: 100%;
   background: #f8edc3;
 }
-
-.linenodiv {
+.linenos {
+  flex: none;
+  width: calc(var(--digits) * 1ch + 2em);
   background: #e9e9e9;
+  text-align: right;
+  -webkit-user-select: none;
+  user-select: none;
 }
-
-.linenodiv pre a {
+.linenos a {
   color: #999;
-  display: inline-block;
   padding: 0 1em;
-  width: 100%;
   scroll-margin: 15vh;
-  scroll-margin-top: 15vh;
 }
-.line-highlight {
-  background: #ccc;
-}
-.linenodiv pre a.line-highlight,
-.linenodiv pre span {
-  display: inline-block;
-}
-.linenodiv pre span.line-highlight > a,
-.linenodiv pre a:target {
+.linenos a.line-highlight,
+.linenos a:target {
   color: #444;
-}
-.linenodiv pre a:target {
   background: #ccc;
+}
+.linenos a:target {
   pointer-events: none;
 }
-.linenodiv pre a:focus,
-.linenodiv pre a:hover {
+.linenos a:focus,
+.linenos a:hover {
   color: #000;
 }
-.linenodiv pre a:hover {
+.linenos a:hover {
   background: #ddd;
 }
-.linenodiv pre a:focus {
+.linenos a:focus {
   outline: 1px;
   outline-style: dotted;
   outline-offset: -1px;
@@ -877,12 +895,9 @@ span[id^='codeline-'].line-highlight {
   background: linear-gradient(to bottom, #0000 10%, #f4f6ff 10%, #f4f6ff 90%, #0000 90%);
   border-radius: 0.2em;
 }
+/* Not a border, as it would need a new layout on each hover */
 .highlight .code a:hover {
-  border-bottom: 1px dotted #000;
-}
-
-.code > div {
-  height: 100%;
+  text-decoration: underline dotted 1px;
 }
 
 /* icons */
@@ -957,7 +972,7 @@ span[id^='codeline-'].line-highlight {
 
 /* highlight */
 
-.highlight .code pre {
+.highlight .code {
   color: #000;
   -moz-tab-size: 8;
   -o-tab-size: 8;

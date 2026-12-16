@@ -156,14 +156,10 @@ function parseLineRangeAnchor(hashStr) {
 
 // Highlights line number elements from firstLine to lastLine
 function highlightFromTo(firstLine, lastLine) {
-  const firstLineElement = document.getElementById(`L${ firstLine }`);
-  const lastLineElement = document.getElementById(`L${ lastLine }`);
-
-  const firstCodeLine = document.getElementById(`codeline-${ firstLine }`);
-  const lastCodeLine = document.getElementById(`codeline-${ lastLine }`);
-
-  addClassToRangeOfElements(firstLineElement.parentNode, lastLineElement.parentNode, "line-highlight");
-  addClassToRangeOfElements(firstCodeLine, lastCodeLine, "line-highlight");
+  for (let line = firstLine; line <= lastLine; line++) {
+    document.getElementById(`L${ line }`).classList.add("line-highlight");
+    document.getElementById(`codeline-${ line }`).classList.add("line-highlight");
+  }
 }
 
 function clearRangeHighlight() {
@@ -173,22 +169,13 @@ function clearRangeHighlight() {
   }
 }
 
-function addClassToRangeOfElements(first, last, class_name) {
-  let element = first;
-  const elementAfterLast = last !== null ? last.nextElementSibling : null;
-  while (element !== null && element != elementAfterLast) {
-    element.classList.add(class_name);
-    element = element.nextElementSibling;
-  }
-}
-
-// Sets up listeners on element that contains line numbers to handle
+// Sets up listeners on element that contains the code to handle
 // shift-clicks for range highlighting
 function setupLineRangeHandlers() {
-  // Check if page contains the element with line numbers
+  // Check if page contains the element with the code
   // If not, then likely script is not executed in context of the source page
-  const linenodiv = document.querySelector(".linenodiv");
-  if (linenodiv === null) {
+  const code = document.querySelector(".lxrcode");
+  if (code === null) {
     return;
   }
 
@@ -214,18 +201,18 @@ function setupLineRangeHandlers() {
 
   parseFromHash();
 
-  linenodiv.addEventListener("click", ev => {
+  code.addEventListener("click", ev => {
     if (ev.ctrlKey || ev.metaKey) {
       return;
     }
-    ev.preventDefault();
 
-    // Handler is set on the element that contains all line numbers, check if the
+    // Handler is set on the element that contains all the code, check if the
     // event is directed at an actual line number element
     const el = ev.target;
-    if (typeof(el.id) !== "string" || el.id[0] !== "L" || el.tagName !== "A") {
+    if (!el.matches(".linenos a")) {
       return;
     }
+    ev.preventDefault();
 
     clearRangeHighlight();
 
@@ -293,13 +280,14 @@ function setupAutoscrollingPrevention() {
 // hiding under the topbar after a line number click.
 function setupAnchorOffsetHandler() {
   const wrapper = document.querySelector('.wrapper');
+  const main = document.querySelector('main');
 
   const anchorChangeHandler = e => {
     if (e && e.preventDefault) e.preventDefault();
     if (location.hash.length !== 0) {
       const el = document.querySelector(location.hash);
       if (el) {
-        const offsetTop = el.offsetTop;
+        const offsetTop = el.getBoundingClientRect().top - main.getBoundingClientRect().top;
         wrapper.scrollTop = offsetTop < 100 ? 200 : offsetTop + 100;
       }
     }
