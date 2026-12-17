@@ -62,8 +62,8 @@ def test_db_files(testenv):
 
 def update(env):
     return subprocess.run(
-        [sys.executable, str(REPO_ROOT / "update.py")],
-        env=env.env(),
+        [sys.executable, "-m", "elixir", "-C", env.proj_dir, "update", "testproj"],
+        cwd=REPO_ROOT,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
@@ -101,8 +101,8 @@ def test_update_sigkill_resume_completes(build_env, tmp_path, db_hash):
         shutil.rmtree(env.data_dir)
         os.mkdir(env.data_dir)
         proc = subprocess.Popen(
-            [sys.executable, str(REPO_ROOT / "update.py")],
-            env=env.env(),
+            [sys.executable, "-m", "elixir", "-C", env.proj_dir, "update", "testproj"],
+            cwd=REPO_ROOT,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )

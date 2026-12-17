@@ -46,8 +46,6 @@ class TestEnv:
         return {
             **os.environ,
             "LXR_PROJ_DIR": self.proj_dir,
-            "LXR_REPO_DIR": self.repo_dir,
-            "LXR_DATA_DIR": self.data_dir,
         }
 
 
@@ -84,8 +82,8 @@ def build_db(env: TestEnv):
     data_dir.mkdir(parents=True)
 
     result = subprocess.run(
-        [sys.executable, str(REPO_ROOT / "update.py")],
-        env=env.env(),
+        [sys.executable, "-m", "elixir", "-C", env.proj_dir, "update", PROJECT],
+        cwd=REPO_ROOT,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,

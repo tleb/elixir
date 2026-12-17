@@ -1,16 +1,19 @@
-# Generated files
 **/__pycache__
-tags
+**/*.py[cod]
+.venv/
+venv/
+env
+**/*.egg-info/
+.pytest_cache/
+.ruff_cache/
 /.cache/
 .idea/
-env
-venv/
-.venv/
-**/*.py[cod]
 
 **/*.db
 **/repo
 **/data
+
+tags
 
 .git
 .gitignore
