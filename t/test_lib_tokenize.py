@@ -93,6 +93,17 @@ class TokenizeTest(unittest.TestCase):
         self.assertNotIn(b"two", tokens[1::2])
         self.assertIn(b'"two words"', b"".join(tokens[0::2]))
 
+    def test_escaped_quotes_keep_words_out(self):
+        tokens = tokenize_pipeline(rb' a = "two \"quoted\" words"; b', "C")
+        self.assertEqual([t for t in tokens[1::2] if t], [b"a", b"b"])
+
+    # bluez has Makefiles like this, that took forever. If this regresses
+    # then the test hangs.
+    def test_unclosed_string_with_many_escapes(self):
+        data = b'A = \\"x\\"\n' + b"\tfile.c \\\n" * 200
+        for family in ("M", "D"):
+            self.assert_alternates(data, family)
+
     def test_tree_files_roundtrip(self):
         tree = pathlib.Path(__file__).parent / "tree"
         for path in tree.rglob("*"):

@@ -35,11 +35,13 @@ def run_cmd(*args, env=None):
     return p.stdout, p.returncode
 
 
+# In strings, a backslash only matches as the start of an escape. If it also
+# matched alone, files with an unclosed string would take exponential time.
 tokenize_regex_D = re.compile(
-    rb"""((/\*.*?\*/|//.*?\001|[^']"(\\.|.)*?"|# *include *<.*?>|[^\w-])+)([\w-]+)?"""
+    rb"""((/\*.*?\*/|//.*?\001|[^']"(\\.|[^\\])*?"|# *include *<.*?>|[^\w-])+)([\w-]+)?"""
 )
 tokenize_regex = re.compile(
-    rb"""((/\*.*?\*/|//.*?\001|[^']"(\\.|.)*?"|# *include *<.*?>|\W)+)(\w+)?"""
+    rb"""((/\*.*?\*/|//.*?\001|[^']"(\\.|[^\\])*?"|# *include *<.*?>|\W)+)(\w+)?"""
 )
 
 
