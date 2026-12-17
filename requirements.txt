@@ -8,3 +8,8 @@ ruff==0.17.7
 
 # Built from source, needs libdb-dev on Debian
 bsddb3==6.2.9
+
+# DuckDB storage layer (elixir/data_duckdb.py). The file format is not stable
+# across releases: writer and readers must run the same version
+duckdb==1.5.5
+pyarrow==25.0.1
