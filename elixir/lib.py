@@ -28,6 +28,8 @@ from . import repo
 
 logger = logging.getLogger(__name__)
 
+CURRENT_DIR = os.path.abspath(os.path.dirname(os.path.abspath(__file__)) + "/../")
+
 
 def run_cmd(*args, env=None):
     p = subprocess.run(args, capture_output=True, env=env)
@@ -62,12 +64,7 @@ def tokenizeFile(repo_dir, tag, file, family):
 
 
 def unescape(bstr):
-    subs = (("\1", "\n"),)
-    for a, b in subs:
-        a = a.encode()
-        b = b.encode()
-        bstr = bstr.replace(a, b)
-    return bstr
+    return bstr.replace(b"\1", b"\n")
 
 
 def decode(byte_object):

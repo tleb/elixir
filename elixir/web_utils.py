@@ -7,9 +7,8 @@ from urllib import parse
 import falcon
 import jinja2
 
-from .lib import run_cmd
+from .lib import CURRENT_DIR, run_cmd
 
-ELIXIR_DIR = os.path.normpath(os.path.dirname(__file__) + "/../")
 ELIXIR_REPO_LINK = "https://github.com/bootlin/elixir/"
 
 
@@ -23,9 +22,9 @@ def get_elixir_version_string():
         result, return_code = run_cmd(
             "git",
             "-C",
-            ELIXIR_DIR,
+            CURRENT_DIR,
             "-c",
-            f"safe.directory={ELIXIR_DIR}",
+            f"safe.directory={CURRENT_DIR}",
             "rev-parse",
             "--short",
             "HEAD",
