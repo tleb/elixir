@@ -17,6 +17,10 @@ def get_elixir_version_string():
     if version is not None and len(version) != 0:
         return version
 
+    # The Docker image has no .git
+    if not os.path.exists(os.path.join(CURRENT_DIR, ".git")):
+        return ""
+
     try:
         # try to get Elixir version from git
         result, return_code = run_cmd(

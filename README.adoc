@@ -22,9 +22,7 @@ toc::[]
 The Docker image has everything Elixir needs. Build it with:
 
  # git clone https://github.com/bootlin/elixir.git ./elixir
- # docker build -t elixir --build-arg ELIXIR_VERSION=`git -C ./elixir rev-parse --short HEAD` -f ./elixir/docker/Dockerfile ./elixir
-
-`ELIXIR_VERSION` is optional: it is the version that the pages show.
+ # docker build -t elixir -f ./elixir/docker/Dockerfile ./elixir
 
 == Index a project
 
