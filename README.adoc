@@ -15,8 +15,6 @@ files, so a file that does not change between versions is indexed once.
 
 You can see it in action on https://elixir.bootlin.com/
 
-link:CHANGELOG.adoc[Changelog]
-
 toc::[]
 
 = Running Elixir with Docker
