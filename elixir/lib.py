@@ -186,21 +186,6 @@ blacklist = (
 )
 
 
-def isIdent(bstr):
-    if len(bstr) < 2 or bstr in blacklist or bstr.startswith(b"~"):
-        return False
-    else:
-        return True
-
-
-def autoBytes(arg):
-    if type(arg) is str:
-        arg = arg.encode()
-    elif type(arg) is int:
-        arg = str(arg).encode()
-    return arg
-
-
 def getDataDir():
     try:
         return os.environ["LXR_DATA_DIR"]
@@ -217,16 +202,8 @@ def getRepoDir():
         exit(1)
 
 
-def currentProject():
-    return os.path.basename(os.path.dirname(getDataDir()))
-
-
 # List all families supported by Elixir
 families = ["A", "B", "C", "D", "K", "M"]
-
-# Those families have databases that cache the content of definitions.db.
-# This allows faster lookup.
-CACHED_DEFINITIONS_FAMILIES = ["C", "K", "D", "M"]
 
 
 def validFamily(family):
@@ -249,26 +226,3 @@ def getFileFamily(filename):
         return "M"  # Makefiles
     else:
         return None
-
-
-# 1 char values are file families
-# 2 chars values with a M are macros families
-compatibility_list = {"C": ["C", "K"], "K": ["K"], "D": ["D", "CM"], "M": ["K"]}
-
-
-# Check if families are compatible
-# First argument can be a list of different families
-# Second argument is the key for choosing the right array in the compatibility list
-def compatibleFamily(file_family, requested_family):
-    return any(item in file_family for item in compatibility_list[requested_family])
-
-
-# Check if a macro is compatible with the requested family
-# First argument can be a list of different families
-# Second argument is the key for choosing the right array in the compatibility list
-def compatibleMacro(macro_family, requested_family):
-    result = False
-    for item in macro_family:
-        item += "M"
-        result = result or item in compatibility_list[requested_family]
-    return result

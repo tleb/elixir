@@ -17,15 +17,22 @@ class DtsCompDocsFilter(Filter):
         )
 
     def transform_raw_code(self, ctx, code: str) -> str:
+        pattern = r"([\w-]+,?[\w-]+)"
+        matches = list(re.finditer(pattern, code, flags=re.MULTILINE))
+        if not matches:
+            return code
+
+        existing = ctx.query.dts_comp_exists_many(quote(m.group(1)) for m in matches)
+
         def keep_dtscompB(m):
             text = m.group(1)
 
-            if ctx.query.dts_comp_exists(quote(text)):
+            if quote(text) in existing:
                 return f"__KEEPDTSCOMPB__{self.keep(text)}"
             else:
                 return m.group(0)
 
-        return re.sub(r"([\w-]+,?[\w-]+)", keep_dtscompB, code, flags=re.MULTILINE)
+        return re.sub(pattern, keep_dtscompB, code, flags=re.MULTILINE)
 
     def untransform_formatted_code(self, ctx: FilterContext, html: str) -> str:
         def replace_dtscompB(m):

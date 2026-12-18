@@ -156,17 +156,12 @@ def get_error_page(req, resp, exception):
     template = req.context.jinja_env.get_template("error.html")
     result = template.render(template_ctx)
 
-    query = getattr(exception, "query", None)
-    if query is not None:
-        query.close()
-
     return result
 
 
 def get_latest_version(query, project, rc=False):
     version = query.get_latest_version(rc=rc)
     if version is None:
-        query.close()
         raise ElixirProjectError(
             "Error", f"No version of {project} is indexed", status=falcon.HTTP_NOT_FOUND
         )
@@ -205,7 +200,6 @@ def validate_project_and_version(req, project, version):
         )
 
     if name != version and req.method == "GET":
-        query.close()
         parts = req.path.split("/")
         parts[2] = parse.quote(name, safe="")
         location = "/".join(parts)
@@ -245,7 +239,6 @@ class IndexResource:
             )
 
         version = get_latest_version(query, project)
-        query.close()
         resp.status = falcon.HTTP_FOUND
         resp.location = stringify_source_path(project, version, "/")
         return
@@ -290,8 +283,6 @@ class SourceResource:
             resp.status, resp.text = generate_source_page(
                 req.context, query, project, version, path
             )
-
-        query.close()
 
 
 # Handles source URLs without a path, ex. '/u-boot/v2023.10/source'.
@@ -360,8 +351,6 @@ class IdentPostRedirectResource:
         resp.status = falcon.HTTP_MOVED_PERMANENTLY
         resp.location = stringify_ident_path(project, version, family, ident)
 
-        query.close()
-
 
 # Handles ident URLs when family is specified in the URL, both POST and GET
 # See IdentPostRedirectResource for behavior on POST
@@ -403,8 +392,6 @@ class IdentResource(IdentPostRedirectResource):
             req.context, query, project, version, family, ident
         )
 
-        query.close()
-
 
 # Handles ident URLs when family is not specified in the URL
 # Also handles POST requests for ident URLs without family - IdentPostRedirectResource is
@@ -433,7 +420,6 @@ class IncompleteURLRedirectResource:
         else:
             version = query.get_version_name(version) or version
 
-        query.close()
         resp.status = falcon.HTTP_FOUND
         resp.location = stringify_source_path(project, version, "/")
 
@@ -761,21 +747,14 @@ LineWithURL = namedtuple("LineWithURL", "lineno, url")
 # Represents a symbol occurrence to be rendered by ident template
 # type : type of the symbol
 # path: path of the file that contains the symbol
-# line: list of LineWithURL
+# lines: list of LineWithURL
 SymbolEntry = namedtuple("SymbolEntry", "type, path, lines")
 
 
 # Converts SymbolInstance into SymbolEntry
 # path of SymbolInstance will be appended to base_url
 def symbol_instance_to_entry(base_url: str, symbol: SymbolInstance) -> SymbolEntry:
-    # TODO this should be a responsibility of Query
-    if type(symbol.line) is str:
-        line_numbers = symbol.line.split(",")
-    else:
-        line_numbers = [symbol.line]
-
-    lines = [LineWithURL(ln, f"{base_url}/{symbol.path}#L{ln}") for ln in line_numbers]
-
+    lines = [LineWithURL(ln, f"{base_url}/{symbol.path}#L{ln}") for ln in symbol.lines]
     return SymbolEntry(symbol.type, symbol.path, lines)
 
 

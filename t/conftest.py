@@ -17,6 +17,7 @@
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
+import hashlib
 import os
 import shutil
 import subprocess
@@ -132,3 +133,27 @@ def client(testenv):
     from elixir.web import get_application
 
     return testing.TestClient(get_application())
+
+
+def _db_hash(path):
+    from elixir import data_duckdb as dd
+
+    h = hashlib.sha256()
+    with dd.connect_ro(path) as conn:
+        for query in (
+            "FROM blobs ORDER BY ALL",
+            "FROM versions ORDER BY ALL",
+            "FROM version_objects_all ORDER BY ALL",
+            "FROM idents ORDER BY ALL",
+            "FROM defs_all ORDER BY ALL",
+            "FROM refs_all ORDER BY ALL",
+            "FROM docs_all ORDER BY ALL",
+        ):
+            h.update(repr(conn.execute(query).fetchall()).encode())
+    return h.hexdigest()
+
+
+@pytest.fixture(scope="session")
+def db_hash():
+    """Two indexes of the same versions give the same hash"""
+    return _db_hash

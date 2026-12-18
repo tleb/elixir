@@ -137,28 +137,6 @@ def build_db(path, batches=1):
     return path
 
 
-def _db_hash(path):
-    h = hashlib.sha256()
-    with dd.connect_ro(path) as conn:
-        for query in (
-            "FROM blobs ORDER BY ALL",
-            "FROM versions ORDER BY ALL",
-            "FROM version_objects_all ORDER BY ALL",
-            "FROM idents ORDER BY ALL",
-            "FROM defs_all ORDER BY ALL",
-            "FROM refs_all ORDER BY ALL",
-            "FROM docs_all ORDER BY ALL",
-        ):
-            h.update(repr(conn.execute(query).fetchall()).encode())
-    return h.hexdigest()
-
-
-@pytest.fixture(scope="session")
-def db_hash():
-    """Two indexes of the same versions give the same hash"""
-    return _db_hash
-
-
 @pytest.fixture(scope="module")
 def good_db(tmp_path_factory):
     return build_db(tmp_path_factory.mktemp("good") / "data.duckdb")
@@ -325,6 +303,61 @@ def test_compact_derives_ident_columns(tmp_path):
         (3, "unknown_type", None, None, True, False),
         (4, "no_defs", None, None, False, False),
     ]
+
+
+def test_query_hot_paths_use_idents_flags(tmp_path):
+    from urllib.parse import quote
+
+    from elixir.query import Query
+
+    project_dir = tmp_path / "linux"
+    data_dir = project_dir / "data"
+    repo_dir = project_dir / "repo"
+    data_dir.mkdir(parents=True)
+    repo_dir.mkdir(parents=True)
+    db = data_dir / "data.duckdb"
+    conn = dd.connect_rw(db)
+    insert(
+        conn,
+        "idents",
+        [
+            # (identid, name, def_fams, macro_fams, has_def, has_comp)
+            (0, "real_c", dd.FAM_BITS["C"], 0, True, False),
+            (1, "real_k", dd.FAM_BITS["K"], 0, True, False),
+            (2, "macro_c", dd.FAM_BITS["C"], dd.FAM_BITS["C"], True, False),
+            (3, "vendor%2Cthing", None, None, False, True),
+            (4, "ghost_only", None, None, True, False),
+            (5, "both", dd.FAM_BITS["C"], 0, True, True),
+        ],
+    )
+    conn.close()
+
+    q = Query(str(data_dir), str(repo_dir))
+    try:
+        # Compatible strings are no definitions
+        words = {"real_c", "real_k", "macro_c", "vendor%2Cthing", "ghost_only", "both"}
+        assert q._marks_for("C", words) == {"real_c", "real_k", "macro_c", "both"}
+        assert q._marks_for("K", words) == {"real_k"}
+        assert q._marks_for("M", words) == {"real_k"}
+        assert q._marks_for("D", words) == {"macro_c"}
+
+        assert q.autocomplete_keys("", "C") == [
+            "both",
+            "ghost_only",
+            "macro_c",
+            "real_c",
+            "real_k",
+        ]
+        assert q.autocomplete_keys("real_", "C") == ["real_c", "real_k"]
+        assert q.autocomplete_keys("zzz", "C") == []
+        assert q.autocomplete_keys("", "B") == ["both", "vendor,thing"]
+        assert q.autocomplete_keys("é", "C") == []
+
+        assert q.dts_comp_exists_many(
+            ["vendor%2Cthing", "real_c", "both", quote("vendor,thing")]
+        ) == {"vendor%2Cthing", "both"}
+    finally:
+        q.close()
 
 
 def test_compact_sorts_idents_by_name_and_recreates_index(tmp_path):

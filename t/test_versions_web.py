@@ -24,12 +24,9 @@ import re
 import subprocess
 
 import pytest
-
-pytest.importorskip("bsddb3")
-
 from falcon import testing  # noqa: E402
 
-from elixir import data, repo  # noqa: E402
+from elixir import data_duckdb, repo  # noqa: E402
 from elixir.web import get_application  # noqa: E402
 
 
@@ -43,7 +40,7 @@ class Site:
         self.client = testing.TestClient(get_application())
 
     def add_project(self, name, tags, indexed=None):
-        """indexed: the keys in the database, by default the tags"""
+        """indexed: the tags in the database, by default all of them"""
         repo_dir = self.root / name / "repo"
         data_dir = self.root / name / "data"
         repo_dir.mkdir(parents=True)
@@ -55,12 +52,11 @@ class Site:
         refs = "".join(f"create refs/tags/{tag} HEAD\n" for tag in tags)
         git(repo_dir, "update-ref", "--stdin", input=refs.encode())
 
-        dts_comp = name in ("arm-trusted-firmware", "barebox", "linux", "u-boot", "zephyr")
-        db = data.DB(str(data_dir), readonly=False, dtscomp=dts_comp)
-        files = data.PathList()
-        files.append(0, b"Makefile")
-        for key in tags if indexed is None else indexed:
-            db.vers.put(key.encode(), files)
+        db = data_duckdb.connect_rw(str(data_dir / "data.duckdb"))
+        db.execute("INSERT INTO blobs VALUES (0, 'hash'::BLOB, 'Makefile')")
+        for i, tag in enumerate(tags if indexed is None else indexed):
+            db.execute("INSERT INTO versions VALUES (?, ?)", [i, tag])
+            db.execute("INSERT INTO version_objects VALUES (?, 0, 'Makefile')", [i])
         db.close()
 
     def get(self, path, **kwargs):
@@ -171,7 +167,7 @@ def test_latest_is_indexed(site):
 
 
 @pytest.mark.parametrize(
-    "project, tag, key, name",
+    "project, tag, old_name, name",
     [
         ("llvm", "llvmorg-23.1.8", "llvmorg-23.1.8", "23.1.8"),
         ("mesa", "mesa-26.3.0-rc2", "mesa-26.3.0-rc2", "26.3.0-rc2"),
@@ -181,16 +177,16 @@ def test_latest_is_indexed(site):
         ("arm-trusted-firmware", "for-v0.4-rc0", "for-v0.4-rc0", "v0.4-rc0"),
         ("busybox", "1_38_0", "1_38_0", "1.38.0"),
         ("freebsd", "release/15.1.0", "release/15.1.0", "15.1"),
-        # Older databases do not have the tag
+        # Former names that are not the tag
         ("freebsd", "release/15.1.0", "v15.1", "15.1"),
         ("freebsd", "release/4.6.2", "v4.6.2", "4.6.2"),
         ("xen", "RELEASE-4.22.0", "v4.22.0", "4.22.0"),
     ],
 )
-def test_old_urls_redirect_to_the_name(site, project, tag, key, name):
-    site.add_project(project, [tag], indexed=[key])
+def test_old_urls_redirect_to_the_name(site, project, tag, old_name, name):
+    site.add_project(project, [tag])
     url = f"/{project}/{name}"
-    for old in {tag, key}:
+    for old in {tag, old_name}:
         old_url = f"/{project}/{old.replace('/', '%2F')}"
         assert site.location(f"{old_url}/source") == f"{url}/source"
         assert site.location(f"{old_url}/source/Makefile?raw=1") == (f"{url}/source/Makefile?raw=1")
@@ -205,19 +201,18 @@ def test_old_urls_redirect_to_the_name(site, project, tag, key, name):
 
 
 @pytest.mark.parametrize(
-    "project, tag, key",
+    "project, tag, name",
     [
         ("amazon-freertos", "202012.01", "202012.01"),
         ("arm-trusted-firmware", "lts-v2.14.15", "lts-v2.14.15"),
         ("bluez", "5.88", "5.88"),
-        # Older databases do not have the tag
         ("busybox", "1_38_0", "1.38.0"),
         ("busybox", "1_00_pre10", "1.00.pre10"),
     ],
 )
-def test_names_that_did_not_change(site, project, tag, key):
-    site.add_project(project, [tag], indexed=[key])
-    page = site.get(f"/{project}/{key}/source")
+def test_names_that_did_not_change(site, project, tag, name):
+    site.add_project(project, [tag])
+    page = site.get(f"/{project}/{name}/source")
     assert page.status_code == 200
     assert "Makefile" in page.text
 
