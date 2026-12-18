@@ -18,10 +18,10 @@
 #  along with Elixir.  If not, see <http://www.gnu.org/licenses/>.
 
 import os
-import sys, pathlib
+import pathlib
+import sys
 import unittest
 
-import falcon
 from falcon import testing
 
 sys.path.append(str(pathlib.Path(__file__).resolve().parents[1]))
@@ -32,7 +32,7 @@ from elixir.web import get_application
 @unittest.skipUnless("LXR_PROJ_DIR" in os.environ, "needs the index that t/200-api.t builds")
 class APITest(testing.TestCase):
     def setUp(self):
-        super(APITest, self).setUp()
+        super().setUp()
 
         self.app = get_application()
 

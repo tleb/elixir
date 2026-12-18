@@ -18,19 +18,16 @@
 #  You should have received a copy of the GNU Affero General Public License
 #  along with Elixir.  If not, see <http://www.gnu.org/licenses/>.
 
-from .lib import decode, tokenizeFile
-from . import lib
-from . import projects
-from . import repo
-from . import data
 import os
 import threading
+from io import BytesIO
 from urllib import parse
 
-from io import BytesIO
+from . import data, lib, projects, repo
+from .lib import decode, tokenizeFile
 
 
-class SymbolInstance(object):
+class SymbolInstance:
     def __init__(self, path, line, type=None):
         self.path = path
         self.line = line
@@ -172,7 +169,7 @@ class Query:
         filename = os.path.basename(path)
         family = lib.getFileFamily(filename)
 
-        if family != None:
+        if family is not None:
             assert family in lib.CACHED_DEFINITIONS_FAMILIES, (
                 f"family {family} must have its definitions cached"
             )

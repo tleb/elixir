@@ -20,6 +20,7 @@
 
 import re
 from urllib import parse
+
 from elixir.lib import decode
 
 
@@ -36,7 +37,7 @@ class FindCompatibleDTS:
 
     def parse_dts(self, content):
         ret = []
-        if self.regex_dts1.match(content) != None:
+        if self.regex_dts1.match(content) is not None:
             ret = self.regex_dts2.findall(content)
         return ret
 

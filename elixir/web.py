@@ -18,36 +18,34 @@
 #  You should have received a copy of the GNU Affero General Public License
 #  along with Elixir.  If not, see <http://www.gnu.org/licenses/>.
 
+import datetime
 import logging
 import os
-import sys
-import re
-import datetime
 from collections import OrderedDict, namedtuple
 from re import search, sub
-from typing import Any, Callable, NamedTuple
+from typing import Any, Callable
 from urllib import parse
+
 import falcon
 import jinja2
 
-from .lib import validFamily, getFileFamily
-from .query import Query, SymbolInstance
+from .api import ApiIdentGetterResource
+from .autocomplete import AutocompleteResource
 from .filters import get_filters
 from .filters.utils import FilterContext
-from .autocomplete import AutocompleteResource
-from .api import ApiIdentGetterResource
-from .query import get_query
+from .lib import getFileFamily, validFamily
 from .projects import PROJECTS
+from .query import Query, SymbolInstance, get_query
 from .web_utils import (
-    ProjectConverter,
-    IdentConverter,
-    validate_version,
-    validate_project,
-    validate_ident,
-    get_elixir_version_string,
-    get_elixir_repo_url,
-    RequestContext,
     Config,
+    IdentConverter,
+    ProjectConverter,
+    RequestContext,
+    get_elixir_repo_url,
+    get_elixir_version_string,
+    validate_ident,
+    validate_project,
+    validate_version,
 )
 
 ELIXIR_VERSION_STRING = get_elixir_version_string()
@@ -67,13 +65,13 @@ class ElixirProjectError(falcon.errors.HTTPError):
         version=None,
         query=None,
         status=falcon.HTTP_BAD_REQUEST,
-        extra_template_args={},
+        extra_template_args=None,
         **kwargs,
     ):
         self.project = project
         self.version = version
         self.query = query
-        self.extra_template_args = extra_template_args
+        self.extra_template_args = extra_template_args or {}
         super().__init__(status, title=title, description=description, **kwargs)
 
 
@@ -605,8 +603,8 @@ def generate_raw_source(resp, query, project, version, path):
 # Guesses file format based on filename, returns code formatted as HTML
 def format_code(filename: str, code: str) -> str:
     import pygments
-    import pygments.lexers
     import pygments.formatters
+    import pygments.lexers
     from pygments.lexers.asm import GasLexer
     from pygments.lexers.r import SLexer
 
@@ -810,7 +808,7 @@ def symbol_instance_to_entry(base_url: str, symbol: SymbolInstance) -> SymbolEnt
     else:
         line_numbers = [symbol.line]
 
-    lines = [LineWithURL(l, f"{base_url}/{symbol.path}#L{l}") for l in line_numbers]
+    lines = [LineWithURL(ln, f"{base_url}/{symbol.path}#L{ln}") for ln in line_numbers]
 
     return SymbolEntry(symbol.type, symbol.path, lines)
 
