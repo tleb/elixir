@@ -67,52 +67,6 @@ Install https://docs.astral.sh/uv/[uv], Git and Universal Ctags, then:
 
 Elixir is then on http://127.0.0.1:8000/musl/latest/source.
 
-= REST API
-
-`/api/ident/<project>/<ident>?version=<version>&family=<family>` gives the
-definitions, references and documentation of an identifier:
-
- # curl 'http://localhost/api/ident/barebox/cdev?version=latest&family=C'
-
-----
-{
-    "definitions":
-        [{"path": "commands/loadb.c", "line": 71, "type": "variable"}, ...],
-    "references":
-        [{"path": "arch/arm/boards/cm-fx6/board.c", "line": "64,71,72,75", "type": null}, ...],
-    "documentations":
-        [...]
-}
-----
-
-= Maintenance and enhancements
-
-== Using a cache to improve performance
-
-At Bootlin, we're using the https://varnish-cache.org/[Varnish http cache]
-as a front-end to reduce the load on the server running the Elixir code.
-
- .-------------.           .---------------.           .---------------------------.
- | Http client | --------> | Varnish cache | --------> | Elixir container (Apache) |
- '-------------'           '---------------'           '---------------------------'
-
-= Hardware requirements
-
-Performance requirements depend mostly on the amount of traffic that you get
-on your Elixir service. However, a fast server also helps for the initial
-indexing of the projects.
-
-SSD storage is strongly recommended because of the frequent access to
-git repositories.
-
-At Bootlin, here are a few details about the server we're using:
-
-* As of July 2019, our Elixir service consumes 17 GB of data (supporting all projects),
-or for the Linux kernel alone (version 5.2 being the latest), 12 GB for indexing data,
-and 2 GB for the git repository.
-* We're using an LXD instance with 8 GB of RAM on a cloud server with 8 CPU cores
-running at 3.1 GHz.
-
 = Supporting a new project
 
 Projects are listed in `PROJECTS`, in `elixir/projects.py`. For example:
@@ -157,9 +111,6 @@ Or on a host, with Git and Universal Ctags installed:
  # uv sync
  # uv run pytest
 
-If you wish to contribute to Elixir's Python code, please
-follow the https://www.python.org/dev/peps/pep-0008/[official coding style for Python].
-
 Format and check the code with:
 
  # uv run ruff format
@@ -169,31 +120,8 @@ Format and check the code with:
 Send patches as https://github.com/bootlin/elixir/pulls[pull requests on
 GitHub].
 
-== Licensing of code in `t/tree`
-
-`t/tree` holds code extracted from Linux v5.4 and Linux v7.3-rc2, that the
-tests index.
-
-The copied code is licensed as described in the https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/plain/COPYING[COPYING] file included with
-Linux.  The v5.4 files all carry SPDX license identifiers of `GPL-2.0+` or
-`GPL-2.0-or-later`.  Per https://www.gnu.org/licenses/gpl-faq.en.html#AllCompatibility[GNU's compatibility table], GPL 2.0+ code can be used
-under GPLv3 provided the combination is under GPLv3.  Moreover, https://www.gnu.org/licenses/license-list.en.html#AGPLv3.0[GNU's overview
-of AGPLv3] indicates that its terms "effectively consist of the terms of GPLv3"
-plus the network-use paragraph.  Therefore, the developers have a good-faith
-belief that licensing these files under AGPLv3 is authorized.  (See also https://github.com/Freemius/wordpress-sdk/issues/166#issuecomment-310561976[this
-issue comment] for another example of a similar situation.)
-
-The v7.3-rc2 files are unmodified test data, kept verbatim with their
-upstream headers: the devicetrees and the bindings documents are
-`GPL-2.0-only`, `fixed.c` is `GPL-2.0-or-later`, and `i2c-cbus-gpio.c` and
-`retu-mfd.c` carry the kernel `COPYING` file's GNU General Public License
-terms (no SPDX line; in effect `GPL-2.0-only`).  As `GPL-2.0-only` is not
-compatible with AGPLv3, these files are redistributed as separate data
-files under their own upstream terms, not relicensed.  The one authored
-addition (`arch/arm/boot/dts/testproj-i2c.dts`) is
-`GPL-2.0-or-later` like the rest of Elixir.
-
 = License
 
-Elixir is copyright (c) 2017--2020 its contributors.  It is licensed AGPLv3.
-See the `COPYING` file included with Elixir for details.
+Elixir is copyright (c) 2017--2026 its contributors. It is licensed AGPLv3.
+See the `COPYING` file included with Elixir for details, and `t/README.adoc`
+for the code in `t/tree`.
