@@ -1,6 +1,6 @@
 import re
 
-from .utils import Filter, FilterContext, decode_number, encode_number, filename_without_ext_matches
+from .utils import Filter, FilterContext, filename_without_ext_matches
 
 
 # Filters for Kconfig includes
@@ -8,10 +8,6 @@ from .utils import Filter, FilterContext, decode_number, encode_number, filename
 # `source "path/file"`
 # Example: u-boot/v2023.10/source/Kconfig#L10
 class KconfigFilter(Filter):
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.kconfig = []
-
     def check_if_applies(self, ctx) -> bool:
         return super().check_if_applies(ctx) and filename_without_ext_matches(
             ctx.filepath, {"Kconfig"}
@@ -19,8 +15,7 @@ class KconfigFilter(Filter):
 
     def transform_raw_code(self, ctx, code: str) -> str:
         def keep_kconfig(m):
-            self.kconfig.append(m.group(4))
-            return f'{m.group(1)}{m.group(2)}{m.group(3)}"__KEEPKCONFIG__{encode_number(len(self.kconfig))}"'
+            return f'{m.group(1)}{m.group(2)}{m.group(3)}"__KEEPKCONFIG__{self.keep(m.group(4))}"'
 
         return re.sub(
             r"^(\s*)(source)(\s*)\"([\w/_\.-]+)\"", keep_kconfig, code, flags=re.MULTILINE
@@ -28,7 +23,7 @@ class KconfigFilter(Filter):
 
     def untransform_formatted_code(self, ctx: FilterContext, html: str) -> str:
         def replace_kconfig(m):
-            w = self.kconfig[decode_number(m.group(1)) - 1]
+            w = self.kept(m.group(1))
             return f'<a href="{ctx.get_absolute_source_url(w)}">{w}</a>'
 
         return re.sub("__KEEPKCONFIG__([A-J]+)", replace_kconfig, html, flags=re.MULTILINE)

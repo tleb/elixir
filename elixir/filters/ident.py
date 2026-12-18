@@ -1,6 +1,6 @@
 import re
 
-from .utils import Filter, FilterContext, decode_number, encode_number
+from .utils import Filter, FilterContext
 
 
 # Filter for identifier links
@@ -11,20 +11,15 @@ from .utils import Filter, FilterContext, decode_number, encode_number
 # database. This filter replaces these marked tokens with links to their ident pages,
 # unless the token starts with CONFIG_ - these tokens are handled by the Kconfig filter.
 class IdentFilter(Filter):
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.idents = []
-
     def transform_raw_code(self, ctx, code: str) -> str:
         def sub_func(m):
-            self.idents.append(m.group(1))
-            return "__KEEPIDENTS__" + encode_number(len(self.idents))
+            return "__KEEPIDENTS__" + self.keep(m.group(1))
 
         return re.sub(r"\033\[31m(?!CONFIG_)(.*?)\033\[0m", sub_func, code, flags=re.MULTILINE)
 
     def untransform_formatted_code(self, ctx: FilterContext, html: str) -> str:
         def sub_func(m):
-            i = self.idents[decode_number(m.group(2)) - 1]
+            i = self.kept(m.group(2))
             link = f'<a class="ident" href="{ctx.get_ident_url(i)}">{i}</a>'
             return str(m.group(1) or "") + link
 

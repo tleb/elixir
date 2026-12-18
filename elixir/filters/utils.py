@@ -34,6 +34,15 @@ class FilterContext:
 class Filter:
     def __init__(self, path_exceptions: List[str] = None):
         self.path_exceptions = path_exceptions if path_exceptions is not None else []
+        self.keeps = []
+
+    # Keep a text of the code, to put back in the HTML
+    def keep(self, text):
+        self.keeps.append(text)
+        return encode_number(len(self.keeps))
+
+    def kept(self, encoded):
+        return self.keeps[decode_number(encoded) - 1]
 
     # Return True if filter can be applied to file with path
     def check_if_applies(self, ctx: FilterContext) -> bool:
