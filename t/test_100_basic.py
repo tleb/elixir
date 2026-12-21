@@ -17,28 +17,35 @@
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
+import os
+import re
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
 from conftest import TAG
 
+from elixir.families import FAMILIES
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
 def lines(symbol):
-    return str(symbol.line)
+    return ",".join(map(str, symbol.lines))
 
 
 def search(query, ident, family):
-    defs, refs, docs, exists = query.search_ident("v5.4", ident, family)
+    defs = query.get_definitions("v5.4", ident, family)
+    refs = query.get_references("v5.4", ident, family)
+    docs = query.get_documentation("v5.4", ident, family)
     return (
-        [(s.path, lines(s) if family == "B" else s.line, s.type) for s in defs],
+        [(s.path, lines(s) if family == "B" else s.lines[0], s.type) for s in defs],
         [(s.path, lines(s)) for s in refs],
         [(s.path, lines(s)) for s in docs],
-        exists,
+        query.ident_exists(ident, family),
     )
 
 
@@ -50,6 +57,13 @@ def test_one_tag(testenv):
     assert result.stdout.split() == [TAG]
 
 
+# The database is one DuckDB file
+def test_db_files(testenv):
+    data_dir = Path(testenv.data_dir)
+    assert (data_dir / "data.duckdb").is_file()
+    assert not list(data_dir.glob("*.db"))
+
+
 def update(env):
     return subprocess.run(
         [sys.executable, str(REPO_ROOT / "update.py")],
@@ -58,6 +72,237 @@ def update(env):
         stderr=subprocess.STDOUT,
         text=True,
     )
+
+
+# A run with no new tag changes nothing
+def test_update_no_new_tags_is_noop(build_env, tmp_path, db_hash):
+    env = build_env(tmp_path)
+    before = db_hash(Path(env.data_dir) / "data.duckdb")
+
+    result = update(env)
+    assert result.returncode == 0, result.stdout
+    assert "0 new tags" in result.stdout
+    assert db_hash(Path(env.data_dir) / "data.duckdb") == before
+
+
+# Wherever a run is killed, the next one gives the same database as a clean run
+def test_update_sigkill_resume_completes(build_env, tmp_path, db_hash):
+    env = build_env(tmp_path)
+    git = ["git", "-C", str(env.repo_dir), "-c", "user.name=test", "-c", "user.email=test"]
+    for i in (2, 3, 4):
+        (Path(env.repo_dir) / ("extra%d.c" % i)).write_text("int v%d;\n" % i)
+        subprocess.run(git + ["add", "."], check=True)
+        subprocess.run(git + ["commit", "-m", "tag %d" % i], check=True)
+        subprocess.run(git + ["tag", "v5.%d" % (i + 3)], check=True)
+
+    shutil.rmtree(env.data_dir)
+    os.mkdir(env.data_dir)
+    assert update(env).returncode == 0
+    reference = db_hash(Path(env.data_dir) / "data.duckdb")
+
+    for offset in (0.05, 0.15, 0.4, 0.8, 1.3, 2.0):
+        shutil.rmtree(env.data_dir)
+        os.mkdir(env.data_dir)
+        proc = subprocess.Popen(
+            [sys.executable, str(REPO_ROOT / "update.py")],
+            env=env.env(),
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        time.sleep(offset)
+        if proc.poll() is None:
+            proc.kill()
+        proc.wait()
+
+        result = update(env)
+        assert result.returncode == 0, "offset %s: %s" % (offset, result.stdout)
+        assert db_hash(Path(env.data_dir) / "data.duckdb") == reference, (
+            "offset %s: database differs from a clean run" % offset
+        )
+
+
+def test_duckdb_comps_and_docs_content(testenv):
+    from elixir import data
+
+    conn = data.connect_ro(str(Path(testenv.data_dir) / "data.duckdb"))
+
+    conn.execute("""
+        CREATE TEMP VIEW files AS
+        SELECT blobid, parse_filename(filepath) AS filename FROM version_objects""")
+
+    # Compatible strings of C files and devicetrees
+    rows = conn.execute("""
+        SELECT filename, d.defline, d.family FROM defs d
+        JOIN idents i USING (identid) JOIN files USING (blobid)
+        WHERE i.name = 'i2c-cbus-gpio' AND d.deftype = 'compatible'
+        ORDER BY d.family, filename""").fetchall()
+    assert rows == [("i2c-cbus-gpio.c", 259, "C"), ("omap2420-n8x0-common.dtsi", 16, "D")]
+
+    # Compatible strings in the bindings
+    rows = conn.execute("""
+        SELECT filename, d.line FROM docs d
+        JOIN idents i USING (identid) JOIN files USING (blobid)
+        WHERE i.name = 'i2c-cbus-gpio' AND d.family = 'B'
+        ORDER BY filename, d.line""").fetchall()
+    assert rows == [
+        ("i2c-cbus-gpio.txt", 1),
+        ("i2c-cbus-gpio.txt", 4),
+        ("i2c-cbus-gpio.txt", 15),
+        ("retu.txt", 16),
+    ]
+
+    rows = conn.execute("""
+        SELECT filename, d.line, d.family FROM docs d
+        JOIN idents i USING (identid) JOIN files USING (blobid)
+        WHERE i.name = 'i2c_acpi_get_i2c_resource'""").fetchall()
+    assert rows == [("i2c-core-acpi.c", 45, "C")]
+
+    rows = conn.execute("""
+        SELECT r.refline, r.family FROM refs r
+        JOIN idents i USING (identid) JOIN files USING (blobid)
+        WHERE i.name = 'memset' AND filename = 'i2c-core-acpi.c'
+        ORDER BY r.refline""").fetchall()
+    assert rows == [(121, "C"), (185, "C"), (344, "C"), (473, "C")]
+
+    rows = conn.execute("""
+        SELECT r.refline FROM refs r
+        JOIN idents i USING (identid) JOIN files USING (blobid)
+        WHERE i.name = 'gpio4' AND filename = 'omap2420-n8x0-common.dtsi'
+        ORDER BY r.refline""").fetchall()
+    assert rows == [(25,), (121,)]
+
+    fams = conn.execute("""
+        SELECT def_fams, macro_fams FROM idents WHERE name = 'i2c_dev'""").fetchone()
+    assert fams == (FAMILIES["C"].bit | FAMILIES["D"].bit, 0)
+    conn.close()
+
+
+def test_update_log_format(build_env, tmp_path):
+    env = build_env(tmp_path)
+    git = ["git", "-C", str(env.repo_dir), "-c", "user.name=test", "-c", "user.email=test"]
+    for i in (2, 3, 4):
+        (Path(env.repo_dir) / ("extra%d.c" % i)).write_text("int v%d;\n" % i)
+        subprocess.run(git + ["add", "."], check=True)
+        subprocess.run(git + ["commit", "-m", "tag %d" % i], check=True)
+        subprocess.run(git + ["tag", "v5.%d" % (i + 3)], check=True)
+
+    shutil.rmtree(env.data_dir)
+    os.mkdir(env.data_dir)
+
+    result = update(env)
+    assert result.returncode == 0, result.stdout
+
+    assert re.search(
+        r"^\[\d\d:\d\d:\d\d\] testproj: 4 new tags, 0 already indexed \(repo .+, data .+\)$",
+        result.stdout,
+        re.M,
+    ), result.stdout
+
+    assert re.search(
+        r"^\[\d\d:\d\d:\d\d\] testproj v5\.4 \(1/4\): "
+        r"\d+ new blobs in \S+$",
+        result.stdout,
+        re.M,
+    ), result.stdout
+    assert re.search(
+        r"^\[\d\d:\d\d:\d\d\] testproj v5\.7 \(4/4\): "
+        r"\d+ new blobs in \S+$",
+        result.stdout,
+        re.M,
+    ), result.stdout
+
+    messages = [line.split("] ", 1)[1] for line in result.stdout.splitlines()]
+    end = messages[messages.index("testproj: sorting the tables into a new file") :]
+    assert re.match(r"testproj: sorted in \S+, from \d+ to \d+ MiB$", end[1])
+    assert end[2] == "testproj: checking the database"
+    assert re.match(r"testproj: checked in \S+$", end[3])
+    assert re.match(
+        r"testproj: done, 4 tags and \d+ blobs added in \S+, database of \d+ MiB$", end[-1]
+    )
+
+
+# Long tags say where they are
+def test_update_log_progress(testenv, tmp_path, monkeypatch, capsys):
+    from elixir import update
+
+    monkeypatch.setattr(update, "num_threads", 2)
+    monkeypatch.setattr(update, "log_interval", 0)
+    data_dir = tmp_path / "testproj" / "data"
+    data_dir.mkdir(parents=True)
+    (tmp_path / "testproj" / "repo").symlink_to(testenv.repo_dir)
+
+    update.run(str(tmp_path / "testproj"))
+    out = capsys.readouterr().out
+    assert re.search(r"testproj v5\.4 \(1/1\): refs, \d+% of \d+ blobs, \S+ so far$", out, re.M)
+
+
+def test_update_log_names_the_failed_tag(testenv, tmp_path, monkeypatch, capsys):
+    from elixir import data, update
+
+    monkeypatch.setattr(update, "num_threads", 2)
+    monkeypatch.setattr(update.pa, "concat_tables", lambda *args, **kwargs: 1 / 0)
+    data_dir = tmp_path / "testproj" / "data"
+    data_dir.mkdir(parents=True)
+    (tmp_path / "testproj" / "repo").symlink_to(testenv.repo_dir)
+
+    with pytest.raises(ZeroDivisionError):
+        update.run(str(tmp_path / "testproj"))
+    assert "testproj v5.4 (1/1): stopped, ZeroDivisionError" in capsys.readouterr().out
+    conn = data.connect_ro(data_dir / "data.duckdb")
+    assert conn.execute("SELECT count(*) FROM versions").fetchone() == (0,)
+    conn.close()
+
+
+def test_update_compacts_into_a_new_file(build_env, tmp_path, monkeypatch, capsys):
+    from elixir import data, update
+
+    monkeypatch.setattr(update, "num_threads", 2)
+    env = build_env(tmp_path)
+    data_dir = Path(env.data_dir)
+    db = data_dir / "data.duckdb"
+    files = lambda: sorted(p.name for p in data_dir.iterdir())
+    assert files() == ["data.duckdb"]
+    git = ["git", "-C", env.repo_dir, "-c", "user.name=test", "-c", "user.email=test"]
+    subprocess.run(git + ["commit", "--allow-empty", "-m", "v5.5"], check=True)
+    subprocess.run(git + ["tag", "v5.5"], check=True)
+
+    def staged_and_sorted():
+        with data.connect_ro(db) as conn:
+            return list(
+                conn.execute("""
+                    SELECT (SELECT count(*) FROM version_objects_stage),
+                           (SELECT count(*) FROM version_objects)""").fetchone()
+            )
+
+    _, before = staged_and_sorted()
+
+    # A failed run keeps what it indexed, and cleans up
+    with monkeypatch.context() as m:
+        m.setattr(data, "check_invariants", lambda conn: ["broken"])
+        with pytest.raises(update.UpdateError, match="1 invariant violations"):
+            update.run(env.project_dir)
+    assert files() == ["data.duckdb"]
+    assert staged_and_sorted() == [before, before]
+
+    def disk_full(src, dst, *args):
+        Path(dst).write_bytes(b"partial")
+        raise update.duckdb.IOException("No space left on device")
+
+    with monkeypatch.context() as m:
+        m.setattr(data, "compact", disk_full)
+        with pytest.raises(update.UpdateError, match="cannot sort the tables: No space left"):
+            update.run(env.project_dir)
+    assert files() == ["data.duckdb"]
+    assert staged_and_sorted() == [before, before]
+
+    # The next run finishes the job, also after it was killed
+    (data_dir / "data.duckdb.new").write_bytes(b"partial")
+    (data_dir / "data.duckdb.new.tmp").mkdir()
+    capsys.readouterr()
+    update.run(env.project_dir)
+    assert "testproj: 0 new tags" in capsys.readouterr().out
+    assert files() == ["data.duckdb"]
+    assert staged_and_sorted() == [0, 2 * before]
 
 
 def test_ident_nonexistent(query):
@@ -139,8 +384,10 @@ def test_compatible_c_dts_and_bindings(query):
 
 
 def test_compatible_unknown_version(query):
-    with pytest.raises(AttributeError):
-        query.search_ident("v0.1", "vendor,thing", "B")
+    search = ("v0.1", "vendor,thing", "B")
+    assert query.get_definitions(*search) == []
+    assert query.get_references(*search) == []
+    assert query.get_documentation(*search) == []
 
 
 def test_compatible_dts_only(query):
@@ -179,7 +426,7 @@ def test_ident_dts_label_node_reference(query):
 
 
 # A name defined in C and in a devicetree
-def test_ident_dts_label_and_c_definition(query):
+def test_ident_dts_label_and_c_definition(query, testenv):
     defs, refs, docs, exists = search(query, "i2c_dev", "A")
     assert exists
     assert defs == [
@@ -192,6 +439,15 @@ def test_ident_dts_label_and_c_definition(query):
     defs, refs, _, _ = search(query, "i2c_dev", "D")
     assert defs == [("arch/arm/boot/dts/testproj-i2c.dts", 14, "label")]
     assert refs == []
+
+    from elixir import data
+
+    conn = data.connect_ro(str(Path(testenv.data_dir) / "data.duckdb"))
+    try:
+        fams = conn.execute("SELECT def_fams FROM idents WHERE name = 'i2c_dev'").fetchone()
+        assert fams == (FAMILIES["C"].bit | FAMILIES["D"].bit,)
+    finally:
+        conn.close()
 
 
 def test_compatible_i2c_cbus_gpio(query):
@@ -225,7 +481,7 @@ def test_compatible_regulator_fixed_yaml(query):
 
 
 # A document that is moved into the bindings directory was indexed before, but
-# not as bindings: it is not searched for compatible strings, nor its copies
+# not as bindings. Copies must not give twice the same lines
 def test_moved_bindings(build_env, tmp_path):
     from elixir.query import Query
 
@@ -250,14 +506,14 @@ def test_moved_bindings(build_env, tmp_path):
     (repo / "other.c").write_text("int other;\n")
     tag("v5.7")
 
-    q = Query(env.data_dir, env.repo_dir)
+    q = Query(env.project_dir)
     try:
         for version, expected in (
-            ("v5.5", []),
-            ("v5.6", []),
-            ("v5.7", []),
+            ("v5.5", ["moved"]),  # found too, as data is per file content
+            ("v5.6", ["copy", "moved"]),
+            ("v5.7", ["copy", "moved"]),
         ):
-            docs = q.search_ident(version, "vendor,thing", "B")[2]
+            docs = q.get_documentation(version, "vendor,thing", "B")
             found = sorted((Path(d.path).stem, lines(d)) for d in docs)
             assert [x for x in found if x[0] in ("copy", "moved")] == [(n, "2") for n in expected]
     finally:
@@ -274,6 +530,7 @@ def special_query(build_env, tmp_path_factory):
     (repo / "same1.c").write_text("int same_content;\n")
     (repo / "same2.c").write_text("int same_content;\n")
     function = "/**\n * two_docs() - %s\n */\nint two_docs(void)\n{\n\treturn 0;\n}\n"
+    (repo / "d\xe9j\xe0.c").write_text("int accents;\n")
     (repo / "two_docs.c").write_text(
         "#ifdef A\n" + function % "with A" + "#else\n" + function % "without A" + "#endif\n"
     )
@@ -287,28 +544,29 @@ def special_query(build_env, tmp_path_factory):
     result = update(env)
     assert result.returncode == 0, result.stdout
 
-    q = Query(env.data_dir, env.repo_dir)
+    q = Query(env.project_dir)
     yield q
     q.close()
 
 
 def test_definitions_in_files_with_the_same_content(special_query):
-    defs = special_query.search_ident("v5.5", "same_content", "C")[0]
-    assert [(s.path, s.line, s.type) for s in defs] == [("same1.c", 1, "variable")]
+    defs = special_query.get_definitions("v5.5", "same_content", "C")
+    assert defs == [("same1.c", [1], "variable"), ("same2.c", [1], "variable")]
+
+
+def test_file_name_with_accents(special_query):
+    defs = special_query.get_definitions("v5.5", "accents", "C")
+    assert defs == [("d\xe9j\xe0.c", [1], "variable")]
 
 
 def test_many_doc_comments_in_a_file(special_query):
-    docs = special_query.search_ident("v5.5", "two_docs", "C")[2]
-    assert [(s.path, s.line, s.type) for s in docs] == [("two_docs.c", "10", None)]
+    docs = special_query.get_documentation("v5.5", "two_docs", "C")
+    assert docs == [("two_docs.c", [2, 10], None)]
 
 
 def test_devicetree_search_shows_c_macros(special_query):
-    defs = special_query.search_ident("v5.5", "in_dts", "D")[0]
-    assert [(s.path, s.line, s.type) for s in defs] == [
-        ("in_dts.c", 1, "variable"),
-        ("in_dts.h", 1, "macro"),
-        ("in_dts.dts", 2, "label"),
-    ]
+    defs = special_query.get_definitions("v5.5", "in_dts", "D")
+    assert defs == [("in_dts.h", [1], "macro"), ("in_dts.dts", [2], "label")]
 
 
 def test_compatible_driver_and_bindings_without_dts(query):
@@ -350,6 +608,23 @@ def test_file_nonexistent(query):
     assert query.get_file_with_idents("v5.4", "/SOME_NONEXISTENT_FILENAME_XYZZY_PLUGH") == ("", [])
 
 
+def test_files_exist(query):
+    paths = {
+        "/drivers/i2c/i2c-dev.c",
+        "drivers/i2c/i2c-dev.c",
+        "/drivers/i2c",
+        "/drivers/i2c/i2c-dev",
+        "/nothing",
+    }
+    assert query.files_exist("v5.4", paths) == {
+        "/drivers/i2c/i2c-dev.c",
+        "drivers/i2c/i2c-dev.c",
+        "/drivers/i2c",
+    }
+    assert query.files_exist("v0.1", paths) == set()
+    assert query.files_exist("v5.4", set()) == set()
+
+
 def test_file_c(query):
     code, idents = query.get_file_with_idents("v5.4", "/drivers/i2c/i2c-dev.c")
     assert "i2c-dev.c" in code
@@ -362,3 +637,39 @@ def test_file_h(query):
     code, _ = query.get_file_with_idents("v5.4", "/drivers/i2c/i2c-core.h")
     assert "i2c-core.h" in code
     assert "We" in code
+
+
+def test_autocomplete_prefix_scan(query):
+    keys = query.autocomplete_keys("i2c_", "C")
+    assert keys and all(k.startswith("i2c_") for k in keys)
+    assert len(keys) <= 10
+
+    keys = query.autocomplete_keys("nokia,", "B")
+    assert keys == ["nokia,n800", "nokia,n810", "nokia,n8x0", "nokia,retu", "nokia,tahvo"]
+
+
+# Names are in byte order, not in that of a collation
+def test_autocomplete_order_is_utf8_bytewise(tmp_path):
+    from elixir import data
+    from elixir.query import Query
+
+    names = ["zz", "Zebra", "apple", "é", "eclair", "Éclair", "é0", "e~", "aa", "zebra"]
+    data_dir = tmp_path / "testproj" / "data"
+    data_dir.mkdir(parents=True)
+    conn = data.connect_rw(str(data_dir / "data.duckdb"))
+    try:
+        for i, name in enumerate(names):
+            conn.execute("INSERT INTO idents VALUES (?, ?, 1, 0, true, false)", [i, name])
+            conn.execute("INSERT INTO defs VALUES (?, 0, 1, 'function', 'C')", [i])
+    finally:
+        conn.close()
+
+    q = Query(str(tmp_path / "testproj"))
+    try:
+        got = q.autocomplete_keys("", "C")
+        assert got == sorted(names, key=lambda s: s.encode("utf-8"))
+
+        assert q.autocomplete_keys("é", "C") == ["é", "é0"]
+        assert q.autocomplete_keys("e", "C") == ["eclair", "e~"]
+    finally:
+        q.close()

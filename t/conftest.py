@@ -17,6 +17,7 @@
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
+import hashlib
 import os
 import shutil
 import subprocess
@@ -38,13 +39,13 @@ class TestEnv:
 
     def __init__(self, root):
         self.root = str(root)
+        self.project_dir = str(root / PROJECT)
         self.repo_dir = str(root / PROJECT / "repo")
         self.data_dir = str(root / PROJECT / "data")
 
     def env(self):
         return {
             **os.environ,
-            "LXR_REPO_DIR": self.repo_dir,
             "LXR_DATA_DIR": self.data_dir,
         }
 
@@ -117,7 +118,7 @@ def testenv(tmp_path_factory):
 def query(testenv):
     from elixir.query import Query
 
-    q = Query(testenv.data_dir, testenv.repo_dir)
+    q = Query(testenv.project_dir)
     yield q
     q.close()
 
@@ -129,3 +130,27 @@ def client(testenv):
     from elixir.web import get_application
 
     return testing.TestClient(get_application(testenv.root))
+
+
+def _db_hash(path):
+    from elixir import data
+
+    h = hashlib.sha256()
+    with data.connect_ro(path) as conn:
+        for query in (
+            "FROM blobs ORDER BY ALL",
+            "FROM versions ORDER BY ALL",
+            "FROM version_objects_all ORDER BY ALL",
+            "FROM idents ORDER BY ALL",
+            "FROM defs_all ORDER BY ALL",
+            "FROM refs_all ORDER BY ALL",
+            "FROM docs_all ORDER BY ALL",
+        ):
+            h.update(repr(conn.execute(query).fetchall()).encode())
+    return h.hexdigest()
+
+
+@pytest.fixture(scope="session")
+def db_hash():
+    """Two indexes of the same versions give the same hash"""
+    return _db_hash
