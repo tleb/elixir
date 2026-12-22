@@ -479,7 +479,7 @@ def generate_raw_source(resp, query, project, version, path):
         # Cache for 24 hours
         resp.cache_control = ("max-age=86400",)
         # Sandbox result just in case
-        resp.headers["Content-Security-Policy"] = "sandbox; default-src 'none'"
+        resp.set_header("Content-Security-Policy", "sandbox; default-src 'none'")
 
 
 # Guesses file format based on filename, returns code formatted as HTML
