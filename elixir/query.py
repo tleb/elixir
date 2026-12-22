@@ -19,6 +19,7 @@
 import codecs
 import logging
 import os
+import re
 from typing import NamedTuple
 
 import duckdb
@@ -38,6 +39,11 @@ def _placeholders(values):
     return ", ".join("?" * len(values))
 
 
+# The names that start with a prefix are those in [prefix, _after_prefix(prefix)[
+def _after_prefix(prefix):
+    return prefix[:-1] + chr(ord(prefix[-1]) + 1)
+
+
 # An indexed identifier in the text of a file: text[start:end]
 # In Kconfig files, the text does not have all of the name: see families.ident_name()
 class IdentToken(NamedTuple):
@@ -55,6 +61,14 @@ class SymbolInstance(NamedTuple):
         lines = ",".join(map(str, self.lines))
         type_repr = f" , type: {self.type}" if self.type else ""
         return f"Symbol in path: {self.path}, line: {lines}{type_repr}"
+
+
+# types: those of ctags in the version that is searched, once they are looked up
+class FoundIdent(NamedTuple):
+    identid: int
+    name: str
+    nrefs: int
+    types: list[str] = []
 
 
 MAX_FILE_SYMBOLS = 5000
@@ -246,24 +260,129 @@ class Query:
     def get_file_raw(self, version, path):
         return repo.get_file(self.repo_dir, self._tag(version), path)
 
-    def autocomplete_keys(self, ident_prefix, family):
-        # At most 10 names, in byte order
-        if family == "B":
-            query = """
-                SELECT name FROM idents
-                WHERE name >= ? AND name < ? AND has_comp
-                ORDER BY name LIMIT 10"""
-        else:
-            query = """
-                SELECT name FROM idents
-                WHERE name >= ? AND name < ? AND has_def
-                ORDER BY name LIMIT 10"""
+    # The names that start with a text, the most used ones of all versions
+    # CONFIG_FOO_BAR starts with foo too
+    def find_names(self, text):
+        config = "CONFIG_" + text.upper()
+        # A range is faster than starts_with(), as idents is sorted by name. OR
+        # instead of UNION would read all names.
+        rows = self._execute(
+            """
+            (SELECT identid, name, nrefs FROM idents
+             WHERE name >= ? AND name < ? AND (has_def OR has_comp)
+             ORDER BY nrefs DESC LIMIT 50)
+            UNION
+            (SELECT identid, name, nrefs FROM idents
+             WHERE name >= ? AND name < ? AND has_def
+             ORDER BY nrefs DESC LIMIT 50)
+            UNION
+            SELECT identid, name, nrefs FROM idents WHERE name = ? AND (has_def OR has_comp)
+            UNION
+            SELECT identid, name, nrefs FROM idents WHERE name = ? AND has_def""",
+            [text, _after_prefix(text), config, _after_prefix(config), text, config],
+        ).fetchall()
+        return [FoundIdent(*row) for row in rows]
 
-        # A range is faster than starts_with(), as idents is sorted by name
-        last = ident_prefix[-1:]
-        upper = ident_prefix[:-1] + chr(ord(last) + 1) if last else chr(0x10FFFF)
-        rows = self._execute(query, [ident_prefix, upper]).fetchall()
-        return [name for (name,) in rows]
+    # A name that a version uses, it can be without defining it. None if it does not
+    def find_used_ident(self, version, name):
+        row = self._execute(
+            """
+            SELECT i.identid, i.name, i.nrefs FROM idents i JOIN refs r USING (identid)
+            JOIN version_objects vo ON vo.versionid = ? AND vo.blobid = r.blobid
+            WHERE i.identid = ? LIMIT 1""",
+            [self._versionid(version), self._identid(name, "A")],
+        ).fetchone()
+        return FoundIdent(*row) if row else None
+
+    # Like find_names(), for those that contain a text of at least 3 letters, in any case
+    def find_names_containing(self, text):
+        text = text.lower()
+        # These trigrams cover the text. The others would only remove some of the
+        # names that have the same ones in another order.
+        trigrams = {text[i : i + 3] for i in range(0, len(text) - 2, 3)} | {text[-3:]}
+        rows = self._execute(
+            """
+            SELECT rank FROM trigrams WHERE trigram IN (SELECT unnest(?::VARCHAR[]))
+            GROUP BY rank HAVING count(*) = ? ORDER BY rank LIMIT 1000""",
+            [list(trigrams), len(trigrams)],
+        ).fetchall()
+        names = self._names_by_rank([rank for (rank,) in rows])
+        return [name for name in names if text in name.name.lower()][:50]
+
+    # Those with the most references first
+    def _names_by_rank(self, ranks):
+        if not ranks:
+            return []
+        rows = self._execute(
+            "SELECT identid, name, nrefs FROM idents WHERE rank IN ("
+            + _placeholders(ranks)
+            + ") ORDER BY rank",
+            ranks,
+        ).fetchall()
+        return [FoundIdent(*row) for row in rows]
+
+    # Returns those of these names that a version defines, with their types. This takes
+    # most of the time of a search: 0.5 ms per name, more for those used everywhere
+    def get_defined(self, version, names):
+        types = dict(
+            self._execute(
+                """
+                SELECT d.identid, list(DISTINCT d.deftype)
+                FROM defs d JOIN version_objects vo ON vo.versionid = ? AND vo.blobid = d.blobid
+                WHERE d.identid IN (SELECT unnest(?::INTEGER[]))
+                  AND (d.deftype = 'compatible' OR list_contains(?::VARCHAR[], d.deftype))
+                GROUP BY d.identid""",
+                [
+                    self._versionid(version),
+                    [name.identid for name in names],
+                    list(data.VALID_DEFTYPES),
+                ],
+            ).fetchall()
+        )
+        return [name._replace(types=types[name.identid]) for name in names if name.identid in types]
+
+    # Files and directories, those end with a slash, that match a text:
+    # - as it is
+    # - or in parts that each start a word: "mmslub" finds mm/slub.c
+    # - or in parts that are close to each other: "drvclk" finds drivers/clk/
+    # Returns at most 300 (path, whether it is the second case)
+    def find_paths(self, version, text):
+        text = text.strip("/")
+        chars = [re.escape(char) for char in text]
+        exact = re.escape(text)
+        words = "(?:^|[^a-z0-9])" + "(?:.*[^a-z0-9])?".join(chars)
+        close = "(?:^|[^a-z0-9])" + ".{0,4}?".join(chars)
+        # Too many paths have the same few letters
+        pattern = exact if len(text) < 4 else f"{exact}|{words}|{close}"
+        return self._execute(
+            # The files of a directory that matches also do
+            """
+            WITH files AS MATERIALIZED (
+                SELECT filepath FROM version_objects
+                WHERE versionid = ? AND regexp_matches(filepath, ?, 'i')),
+            parents AS (
+                SELECT DISTINCT string_split(parse_dirpath(filepath, 'forward_slash'), '/') AS parts
+                FROM files WHERE contains(filepath, '/')),
+            paths AS (
+                SELECT filepath AS path FROM files
+                UNION ALL
+                SELECT DISTINCT unnest(list_transform(
+                    range(1, len(parts) + 1),
+                    lambda i: array_to_string(parts[:i], '/') || '/')) FROM parents)
+            SELECT path, regexp_matches(path, ?, 'i')
+            FROM paths WHERE regexp_matches(path, ?, 'i')
+            ORDER BY regexp_matches(path, ?, 'i') DESC, regexp_matches(path, ?, 'i') DESC,
+                2 DESC, length(path)
+            LIMIT 300""",
+            [
+                self._versionid(version),
+                pattern,
+                words,
+                pattern,
+                f"(?:^|/){exact}[^/]*/?$",  # starts the name
+                exact,
+            ],
+        ).fetchall()
 
     # Returns the id of a name that has a definition, in any version, or None
     # Compatible strings are not definitions for the families that do not show them

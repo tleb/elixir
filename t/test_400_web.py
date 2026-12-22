@@ -48,7 +48,7 @@ def test_identifier_query(client):
     assert "<em>struct</em>" in result.text
     assert 'href="/testproj/v5.4/source/drivers/i2c/i2c-core-acpi.c#L23"' in result.text
     assert ">drivers/i2c/i2c-core-acpi.c:23</a>" in result.text
-    assert "git grep -n gsb_buffer -- &#39;*.[chS]&#39;" in result.text
+    assert "git grep -n gsb_buffer</p>" in result.text
 
 
 def test_popup(client):
@@ -67,6 +67,8 @@ def test_search_form(client):
     result = client.simulate_get(url, params={"i": " gsb_buffer ", "f": "C"})
     assert result.status_code == 301
     assert result.headers["location"] == "/testproj/v5.4/C/ident/gsb_buffer"
+    result = client.simulate_get(url, params={"i": "gsb_buffer"})
+    assert result.headers["location"] == "/testproj/v5.4/ident/gsb_buffer"
     result = client.simulate_get(url, params={"f": "C"})
     assert result.headers["location"] == "/testproj/v5.4/source"
     assert client.simulate_get(url, params={"i": " "}).status_code == 400

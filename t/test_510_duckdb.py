@@ -162,18 +162,6 @@ def test_query_hot_paths_use_idents_flags(tmp_path):
         assert q._linked_words("M", words) == {"real_k"}
         assert q._linked_words("D", words) == {"macro_c"}
 
-        assert q.autocomplete_keys("", "C") == [
-            "both",
-            "ghost_only",
-            "macro_c",
-            "real_c",
-            "real_k",
-        ]
-        assert q.autocomplete_keys("real_", "C") == ["real_c", "real_k"]
-        assert q.autocomplete_keys("zzz", "C") == []
-        assert q.autocomplete_keys("", "B") == ["both", "vendor,thing"]
-        assert q.autocomplete_keys("é", "C") == []
-
         assert q.dts_comp_exists_many(["vendor,thing", "real_c", "both"]) == {
             "vendor,thing",
             "both",

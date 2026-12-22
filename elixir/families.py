@@ -23,7 +23,6 @@ from typing import NamedTuple
 
 
 class Family(NamedTuple):
-    label: str | None  # in the search menu, None if it is not there
     bit: int = 0  # in the columns def_fams and macro_fams of idents
     # Families whose definitions are links in the files of this one
     links: tuple[str, ...] = ()
@@ -42,11 +41,8 @@ class Family(NamedTuple):
 
 # Of files and searches. A and B are only for searches.
 FAMILIES = {
-    "A": Family(
-        "All symbols", defs=("C", "D", "K", "M"), refs=("C", "D", "K", "M"), compatibles=True
-    ),
+    "A": Family(defs=("C", "D", "K", "M"), refs=("C", "D", "K", "M"), compatibles=True),
     "C": Family(
-        "C/CPP/ASM",
         bit=1,
         links=("C", "K"),
         defs=("C",),
@@ -54,11 +50,8 @@ FAMILIES = {
         limit="C and assembly",
         patterns=("*.[chS]",),
     ),
-    "K": Family(
-        "Kconfig", bit=4, links=("K",), defs=("K",), refs=("C", "K", "M"), limit="Kconfig symbols"
-    ),
+    "K": Family(bit=4, links=("K",), defs=("K",), refs=("C", "K", "M"), limit="Kconfig symbols"),
     "D": Family(
-        "Devicetree",
         bit=2,
         links=("D",),
         defs=("D",),
@@ -67,12 +60,8 @@ FAMILIES = {
         limit="Devicetrees",
         patterns=("*.dts", "*.dtsi"),
     ),
-    "B": Family(
-        "DT compatible", compatibles=True, limit="Compatible strings", patterns=("*.dts", "*.dtsi")
-    ),
-    "M": Family(
-        None, bit=8, links=("K",), defs=("M",), limit="Makefiles", patterns=("*Makefile*",)
-    ),
+    "B": Family(compatibles=True, limit="Compatible strings", patterns=("*.dts", "*.dtsi")),
+    "M": Family(bit=8, links=("K",), defs=("M",), limit="Makefiles", patterns=("*Makefile*",)),
 }
 
 

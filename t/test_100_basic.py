@@ -536,15 +536,6 @@ def test_file_h(query):
     assert "We" in code
 
 
-def test_autocomplete_prefix_scan(query):
-    keys = query.autocomplete_keys("i2c_", "C")
-    assert keys and all(k.startswith("i2c_") for k in keys)
-    assert len(keys) <= 10
-
-    keys = query.autocomplete_keys("nokia,", "B")
-    assert keys == ["nokia,n800", "nokia,n810", "nokia,n8x0", "nokia,retu", "nokia,tahvo"]
-
-
 def test_cli_versions(testenv, capsys):
     from elixir import cli
 
@@ -557,30 +548,3 @@ def test_cli_versions(testenv, capsys):
     assert outputs[0] == outputs[1]
     with pytest.raises(SystemExit, match="unknown version v0.1"):
         cli.main([*query, "v0.1", "i2c_acpi_notify", "C"])
-
-
-# Names are in byte order, not in that of a collation
-def test_autocomplete_order_is_utf8_bytewise(tmp_path):
-    from elixir import data
-    from elixir.query import Query
-
-    names = ["zz", "Zebra", "apple", "é", "eclair", "Éclair", "é0", "e~", "aa", "zebra"]
-    data_dir = tmp_path / "testproj" / "data"
-    data_dir.mkdir(parents=True)
-    conn = data.connect_rw(str(data_dir / "data.duckdb"))
-    try:
-        for i, name in enumerate(names):
-            conn.execute("INSERT INTO idents VALUES (?, ?, 1, 0, true, false, 0, NULL)", [i, name])
-            conn.execute("INSERT INTO defs VALUES (?, 0, 1, 'function', 'C')", [i])
-    finally:
-        conn.close()
-
-    q = Query(str(tmp_path / "testproj"))
-    try:
-        got = q.autocomplete_keys("", "C")
-        assert got == sorted(names, key=lambda s: s.encode("utf-8"))
-
-        assert q.autocomplete_keys("é", "C") == ["é", "é0"]
-        assert q.autocomplete_keys("e", "C") == ["eclair", "e~"]
-    finally:
-        q.close()

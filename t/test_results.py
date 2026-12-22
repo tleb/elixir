@@ -88,7 +88,7 @@ def get_files(page):
 
 
 def test_references_page(client, monkeypatch):
-    url = "/linux/v6.1/A/ident/led_count"
+    url = "/linux/v6.1/ident/led_count"
     expected = {
         "a.c": [(3, "int a = led_count + removed_later() + late_name;")],
         "drivers/led.c": [(9, "return LED_MAX + led_count;")],
@@ -116,8 +116,8 @@ def test_limit(client):
     """Searches limited to a family have a link that removes the limit"""
     page = client.simulate_get("/linux/v6.1/C/ident/led_count")
     assert "C and assembly only" in page.text
-    assert 'class="limit" href="/linux/v6.1/A/ident/led_count"' in page.text
-    page = client.simulate_get("/linux/v6.1/A/ident/led_count")
+    assert 'class="limit" href="/linux/v6.1/ident/led_count"' in page.text
+    page = client.simulate_get("/linux/v6.1/ident/led_count")
     assert 'class="limit"' not in page.text
 
 

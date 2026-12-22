@@ -150,6 +150,9 @@ def connect_ro(path, threads=1):
     # Or the index is not used for source pages with many words
     conn.execute("SET index_scan_max_count = 1000000")
     conn.execute("SET index_scan_percentage = 1.0")
+    # Or the names that the search finds are looked up by reading all of defs
+    # GLOBAL as the others are, for cursors to have it
+    conn.execute("SET GLOBAL dynamic_or_filter_threshold = 1000")
     return conn
 
 

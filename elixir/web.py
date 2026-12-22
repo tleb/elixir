@@ -31,12 +31,12 @@ import jinja2
 
 from . import results
 from .api import ApiIdentGetterResource
-from .autocomplete import AutocompleteResource
 from .families import FAMILIES, get_file_family, valid_family
 from .filters import FilterContext, Link, get_links
 from .projects import PROJECTS
 from .query import MAX_FILE_SYMBOLS, FileSymbol, IdentToken, Query, open_queries
 from .repo import decode
+from .search import Suggestion, search
 from .web_utils import (
     CURRENT_DIR,
     Config,
@@ -107,8 +107,6 @@ def get_error_page(req, resp, exception):
 
     template_ctx = {
         "projects": get_projects(req.context.queries),
-        "topbar_families": TOPBAR_FAMILIES,
-        "current_family": "A",
         "source_base_url": "/",
         "elixir_version_string": req.context.config.version_string,
         "elixir_repo_url": req.context.config.repo_url,
@@ -144,7 +142,7 @@ def get_error_page(req, resp, exception):
             "versions": versions,
             "home_page_url": get_source_base_url(project, version),
             "source_base_url": get_source_base_url(project, version),
-            "ident_base_url": get_ident_base_url(project, version),
+            "search_url": get_search_url(project, version),
         }
 
     if exception.description is not None:
@@ -277,24 +275,73 @@ class SourceResource:
             )
 
 
-# Returns base url of ident pages
-# project and version assumed unquoted
-def get_ident_base_url(project: str, version: str, family: str | None = None) -> str:
+# Returns the URL of an ident page
+# family: "A" searches everything, it is not in the URL
+# project, version and ident are assumed to be unquoted
+def stringify_ident_path(project, version, family, ident) -> str:
+    family = "" if family == "A" else f"/{parse.quote(family, safe='')}"
     project = parse.quote(project, safe="")
     version = parse.quote(version, safe="")
-    if family is not None:
-        return f"/{project}/{version}/{parse.quote(family, safe='')}/ident"
-    else:
-        return f"/{project}/{version}/ident"
+    return f"/{project}/{version}{family}/ident/{parse.quote(ident, safe='')}"
 
 
-# Converts ParsedIdentPath to a string with corresponding URL path
-def stringify_ident_path(project, version, family, ident) -> str:
-    path = f"{get_ident_base_url(project, version, family)}/{parse.quote(ident, safe='')}"
-    return path.rstrip("/")
+# Returns the URL that the search form is sent to
+def get_search_url(project: str, version: str) -> str:
+    return f"/{parse.quote(project, safe='')}/{parse.quote(version, safe='')}/search"
 
 
-# Handles the search form, redirects to the page of the identifier
+def get_suggestion_url(project: str, version: str, suggestion: Suggestion) -> str:
+    if suggestion.kind in ("file", "directory"):
+        return stringify_source_path(project, version, suggestion.name)
+    return stringify_ident_path(project, version, "A", suggestion.name)
+
+
+# Suggestions of the search bar, as JSON
+class SuggestionsResource:
+    def on_get(self, req, resp):
+        project = validate_project(req.get_param("p"))
+        query = req.context.queries.get(project)
+        if not query:
+            raise falcon.HTTPNotFound(title="Unknown project")
+        version = query.get_version_name(req.get_param("v") or "latest")
+        if version is None:
+            raise falcon.HTTPNotFound(title="Unknown version")
+
+        resp.media = [
+            {
+                "kind": suggestion.kind,
+                "name": suggestion.name,
+                "url": get_suggestion_url(project, version, suggestion),
+            }
+            for suggestion in search(query, version, req.get_param("q") or "")
+        ]
+
+
+# Handles the search form, opens the first suggestion
+class SearchResource:
+    def on_get(self, req, resp, project: str, version: str):
+        project, version, query = validate_project_and_version(req, project, version)
+
+        text = (req.get_param("q") or "").strip()
+        if not text:
+            raise falcon.HTTPFound(stringify_source_path(project, version, ""))
+
+        suggestions = search(query, version, text)
+        if suggestions:
+            raise falcon.HTTPFound(get_suggestion_url(project, version, suggestions[0]))
+
+        raise ElixirProjectError(
+            "Nothing found",
+            f"No identifier or file matches {text}.",
+            project=project,
+            version=version,
+            query=query,
+            status=falcon.HTTP_NOT_FOUND,
+            extra_template_args={"searched_text": text},
+        )
+
+
+# Handles the search form of previous versions of Elixir, that other sites link to
 class IdentSearchResource:
     def on_get(self, req, resp, project: str, version: str):
         project, version, query = validate_project_and_version(req, project, version)
@@ -307,7 +354,7 @@ class IdentSearchResource:
 
         family = req.get_param("f")
         if not valid_family(family):
-            family = "C"
+            family = "A"
 
         ident = ident.strip()
         if not ident:
@@ -317,7 +364,6 @@ class IdentSearchResource:
                 project=project,
                 version=version,
                 query=query,
-                extra_template_args={"current_family": family},
             )
 
         resp.status = falcon.HTTP_MOVED_PERMANENTLY
@@ -333,12 +379,12 @@ def get_offset(req) -> int:
 # Handles ident URLs, the family is optional
 # Path parameters are assumed to be unquoted by converters
 class IdentResource:
-    def on_get(self, req, resp, project: str, version: str, ident: str, family: str = "C"):
+    def on_get(self, req, resp, project: str, version: str, ident: str, family: str = "A"):
         project, version, query = validate_project_and_version(req, project, version)
 
         family = parse.unquote(family)
         if not valid_family(family):
-            family = "C"
+            family = "A"
 
         ident = parse.unquote(ident)
         validated_ident = validate_ident(ident)
@@ -349,10 +395,7 @@ class IdentResource:
                 project=project,
                 version=version,
                 query=query,
-                extra_template_args={
-                    "searched_ident": ident,
-                    "current_family": family,
-                },
+                extra_template_args={"searched_text": ident},
             )
 
         ident = validated_ident
@@ -414,14 +457,7 @@ class UnknownPathResource:
             project=project,
             version=version,
             query=query,
-            extra_template_args={
-                "current_family": "A",
-            },
         )
-
-
-# File families available in the dropdown next to search input in the topbar
-TOPBAR_FAMILIES = {name: family.label for name, family in FAMILIES.items() if family.label}
 
 
 # Tuple of project name and URL to root of that project
@@ -470,14 +506,12 @@ def get_layout_template_context(
     return {
         "projects": get_projects(ctx.queries),
         "versions": get_version_menu(q.version_menu, get_url_with_new_version, version),
-        "topbar_families": TOPBAR_FAMILIES,
         "elixir_version_string": ctx.config.version_string,
         "elixir_repo_url": ctx.config.repo_url,
         "source_base_url": get_source_base_url(project, version),
-        "ident_base_url": get_ident_base_url(project, version),
+        "search_url": get_search_url(project, version),
         "current_project": project,
         "current_tag": parse.unquote(version),
-        "current_family": "A",
     }
 
 
@@ -841,7 +875,7 @@ def generate_ident_page(
             project,
             version,
         ),
-        "current_family": family,
+        "searched_text": ident,
         "searched_ident": ident,
         "symbol_exists": q.ident_exists(ident, family),
         "ident_url": stringify_ident_path(project, version, family, ident),
@@ -962,7 +996,8 @@ def get_application(root):
     app.add_route("/{project}/{version}/ident/{ident}", IdentResource())
     app.add_route("/{project}/{version}/{family}/ident/{ident}", IdentResource())
 
-    app.add_route("/acp", AutocompleteResource())
+    app.add_route("/{project}/{version}/search", SearchResource())
+    app.add_route("/acp", SuggestionsResource())
     app.add_route("/api/ident/{project:project}/{ident:ident}", ApiIdentGetterResource())
 
     app.add_route("/{project}", IncompleteURLRedirectResource())

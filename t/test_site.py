@@ -32,7 +32,9 @@ from elixir.web import get_application
 
 # Defined in a newer version, when the file that has it was already indexed: it
 # is a link, but its page has nothing in older versions
-LATE_IDENTS = {"/linux/v6.1/C/ident/late_name", "/linux/v6.2/C/ident/late_name"}
+LATE_IDENTS = {
+    f"/linux/{tag}{family}/ident/late_name" for tag in ("v6.1", "v6.2") for family in ("", "/C")
+}
 
 
 @pytest.fixture(scope="module")
@@ -259,16 +261,6 @@ def test_compatible_strings_are_part_of_everything(client):
     assert search("A") == search("B")
     assert all(search("A").values())
     assert not any(search("C").values())
-
-
-def test_autocomplete(client):
-    def complete(prefix, family):
-        return client.simulate_get("/acp", params={"p": "linux", "q": prefix, "f": family}).json
-
-    assert complete("led_", "C") == ["led_count", "led_entry", "led_init", "led_match"]
-    assert complete("ac", "C") == ["accents"]
-    assert complete("ac", "B") == ["acme,led"]
-    assert complete("none", "C") == []
 
 
 def test_error_page_is_escaped(client):
