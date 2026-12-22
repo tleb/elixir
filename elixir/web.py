@@ -21,6 +21,7 @@ import math
 import os
 import re
 from collections import namedtuple
+from html import escape
 from typing import Any
 from urllib import parse
 
@@ -34,6 +35,7 @@ from .filters import FilterContext, Link, get_links
 from .projects import PROJECTS
 from .query import (
     MAX_FILE_SYMBOLS,
+    MAX_LINKED_SIZE,
     FileSymbol,
     IdentToken,
     Query,
@@ -541,13 +543,8 @@ def generate_raw_source(resp, query, project, version, path, download):
 LINES_PER_BLOCK = 100
 
 
-# Guesses file format based on filename, returns code formatted as HTML
-#
-# Lines are grouped in blocks, which each have their line numbers and their code. Browsers
-# skip the layout of blocks that are off-screen (see content-visibility in style.css).
-# Otherwise, they need a lot of time on big files, for example on each change of zoom level.
-# The code is not in <pre> elements, as Firefox adds an empty line between them when copying.
-def format_code(filename: str, code: str, links: list[Link]) -> str:
+# Guesses file format based on filename, returns the lines of code as HTML
+def highlight(filename: str, code: str, links: list[Link]) -> list[str]:
     import pygments
     import pygments.lexers
     from pygments.lexers.asm import GasLexer
@@ -565,7 +562,20 @@ def format_code(filename: str, code: str, links: list[Link]) -> str:
     lexer.stripnl = False
     # Pygments closes its tags at the end of each line, so lines can be split
     formatter = LinkFormatter(links, nowrap=True)
-    lines = pygments.highlight(code, lexer, formatter).removesuffix("\n").split("\n")
+    return pygments.highlight(code, lexer, formatter).removesuffix("\n").split("\n")
+
+
+# Returns code formatted as HTML
+#
+# Lines are grouped in blocks, which each have their line numbers and their code. Browsers
+# skip the layout of blocks that are off-screen (see content-visibility in style.css).
+# Otherwise, they need a lot of time on big files, for example on each change of zoom level.
+# The code is not in <pre> elements, as Firefox adds an empty line between them when copying.
+def format_code(filename: str, code: str, links: list[Link]) -> str:
+    if len(code) > MAX_LINKED_SIZE:
+        lines = escape(code).removesuffix("\n").split("\n")
+    else:
+        lines = highlight(filename, code, links)
 
     digits = len(str(len(lines)))
     # Length of the longest line, to reserve the width of the page
@@ -612,7 +622,8 @@ def generate_source(
         ),
     )
 
-    return format_code(fname, code, get_links(filter_ctx, PROJECTS[project], code))
+    links = get_links(filter_ctx, PROJECTS[project], code) if len(code) <= MAX_LINKED_SIZE else []
+    return format_code(fname, code, links)
 
 
 # Groups of symbols in the sidebar of source pages, with the types that they have
@@ -642,7 +653,8 @@ def describe_size(code: str) -> str:
     size = len(code.encode(errors="replace"))
     text = format_size(size)
     text = f"{text} bytes" if size < 1024 else f"{text[:-1]} {text[-1]}iB"
-    return f"{format_count(lines, 'line')}, {text}"
+    text = f"{format_count(lines, 'line')}, {text}"
+    return f"{text}, shown without links" if len(code) > MAX_LINKED_SIZE else text
 
 
 # Modes of Git, as shown by ls

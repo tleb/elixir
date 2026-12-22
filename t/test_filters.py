@@ -8,7 +8,7 @@ import re
 
 import pytest
 
-from elixir import repo
+from elixir import query, repo, web
 from elixir.query import Query
 from elixir.web import generate_source
 
@@ -176,3 +176,14 @@ def test_include_prefixes(links):
     expected = [("acl/acl.h", "source/src/plugins/acl/acl.h")]
     code = "#include <acl/acl.h>\n#include <stdio.h>\n"
     assert links("/src/vnet/a.c", code, project="vpp") == expected
+
+
+def test_large_file(render, monkeypatch):
+    code = 'int a = b < 1; // "&"\n\tfoo();\n'
+    assert '<a class="ident"' in render("/drivers/a.c", code)
+    monkeypatch.setattr(query, "MAX_LINKED_SIZE", 10)
+    monkeypatch.setattr(web, "MAX_LINKED_SIZE", 10)
+    html = render("/drivers/a.c", code)
+    assert '<span id="codeline-1">int a = b &lt; 1; // &quot;&amp;&quot;\n</span>' in html
+    assert '<span id="codeline-2">\tfoo();\n</span></div>' in html
+    assert '<a id="L2" href="#L2">2</a></div>' in html

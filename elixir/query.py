@@ -72,6 +72,8 @@ class FoundIdent(NamedTuple):
 
 
 MAX_FILE_SYMBOLS = 5000
+# In characters. Larger files, mostly generated headers, have no links
+MAX_LINKED_SIZE = 2_000_000
 
 
 # A definition in a file
@@ -200,7 +202,7 @@ class Query:
         text = decode(content)
 
         family = get_file_family(path)
-        if family is None:
+        if family is None or len(text) > MAX_LINKED_SIZE:
             return text, []
 
         idents = [
