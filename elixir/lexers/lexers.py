@@ -289,8 +289,10 @@ class GasLexer(Lexer):
     gasm_char = r"'(\\.|.|\n)"
     gasm_string = f"(({shared.double_quote_string_with_escapes})|({gasm_char}))"
 
+    # #(?=\s): the newline of an empty comment is not part of the match, or the
+    # comment would go on until the end of the next line
     gasm_comment_chars_map = {
-        "generic": (r"#\s",),
+        "generic": (r"#(?=\s)",),
         "nios2": (r"#",),
         "openrisc": (r"#",),
         "powerpc": (r"#",),
@@ -303,12 +305,13 @@ class GasLexer(Lexer):
         "csky": (r"#",),
         # BUT double pipe in macros is an operator... and # not in the first line in
         # /linux/v6.10.7/source/arch/m68k/ifpsp060/src/fplsp.S
-        "m68k": ("|", "^#", r"#\s"),
+        "m68k": ("|", "^#", r"#(?=\s)"),
         "arc": ("# ", ";"),
         # https://sourceware.org/binutils/docs/as.html#HPPA-Syntax
         # /linux/v6.10.7/source/arch/parisc/kernel/perf_asm.S#L28
         "parisc": (";",),
-        "x86": (";",),
+        # ; separates instructions
+        "x86": (r"#(?=\s)",),
         "tic6x": (";", "*"),  # cx6, tms320, although the star is sketchy
         # in below, # can be a comment only if the first character of the line
         # https://sourceware.org/binutils/docs/as.html#SH-Syntax

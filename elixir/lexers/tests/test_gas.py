@@ -305,3 +305,22 @@ test:
             ],
             self.default_filtered_tokens + ("NUMBER",),
         )
+
+    def identifiers(self, code, arch):
+        return [
+            (t.line, t.token) for t in GasLexer(arch).lex(code) if t.token_type.name == "IDENTIFIER"
+        ]
+
+    def test_semicolon_x86(self):
+        # /linux/v6.6/source/arch/x86/kernel/vmlinux.lds.S#L80
+        code = "#define A \\\n\tb = c; \\\n\td = e;\nrep; movsl # comment\n"
+        self.assertEqual(
+            self.identifiers(code, "x86"),
+            [(1, "A"), (2, "b"), (2, "c"), (3, "d"), (3, "e"), (4, "rep"), (4, "movsl")],
+        )
+
+    def test_empty_comment(self):
+        # /linux/v6.6/source/arch/powerpc/crypto/chacha-p10le-8x.S#L577
+        code = "#\n# comment\n#\nfoo\n"
+        for arch in ("generic", "m68k", "x86"):
+            self.assertEqual(self.identifiers(code, arch), [(4, "foo")])
