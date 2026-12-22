@@ -66,7 +66,8 @@ def links(url, text):
         urldefrag(urljoin(url, html.unescape(u))).url
         for u in re.findall(r'<a [^>]*?href="(.*?)"', text)
     }
-    return {u for u in urls if u.startswith("/")}
+    # Apache handles ?ui=
+    return {u for u in urls if u.startswith("/") and "?ui=" not in u}
 
 
 def split_menu(text):
