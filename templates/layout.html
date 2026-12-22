@@ -15,7 +15,7 @@
             Elixir Cross Referencer - Explore source code in your browser - Particularly useful for the Linux kernel and other low-level projects in C/C++ (bootloaders, C libraries...)
             {%- endblock %}">
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <link rel="stylesheet" href="/static/style.css?v=21">
+        <link rel="stylesheet" href="/static/style.css?v=22">
 
         <link rel="preload" href="/static/img/2penguins.svg" as="image" />
 
@@ -25,7 +25,8 @@
         <link rel="preload" crossorigin href="/static/fonts/ubuntu/ubuntu-v14-cyrillic_greek_latin_latin-ext_greek-ext_cyrillic-ext-italic.woff2" as="font" />
 
         <link rel="preload" crossorigin href="/static/messages.json" as="fetch" />
-
+        {% block head %}
+        {% endblock %}
         <script>
             document.documentElement.classList.remove('no-js');
             document.documentElement.classList.add('js');
@@ -61,7 +62,7 @@
                 <a target="_blank" href="{{ elixir_repo_url }}">Elixir {{ elixir_version_string }}</a>
             </span>
         </footer>
-        <script src="/static/script.js?v=20"></script>
+        <script src="/static/script.js?v=21"></script>
         <script src="/static/dynamic-references.js?v=7"></script>
         <script src="/static/autocomplete.js" project="{{ current_project }}"></script>
     </body>

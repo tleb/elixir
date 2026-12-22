@@ -19,6 +19,7 @@
 import datetime
 import math
 import os
+import re
 from collections import namedtuple
 from collections.abc import Callable
 from itertools import groupby
@@ -28,6 +29,7 @@ from urllib import parse
 import falcon
 import jinja2
 
+from . import results
 from .api import ApiIdentGetterResource
 from .autocomplete import AutocompleteResource
 from .families import FAMILIES, get_file_family, valid_family
@@ -322,6 +324,12 @@ class IdentSearchResource:
         resp.location = stringify_ident_path(project, version, family, ident)
 
 
+# Returns the number of files that come before those of this page
+def get_offset(req) -> int:
+    offset = req.get_param("offset") or ""
+    return int(offset) if re.fullmatch("[0-9]{1,9}", offset) else 0
+
+
 # Handles ident URLs, the family is optional
 # Path parameters are assumed to be unquoted by converters
 class IdentResource:
@@ -350,8 +358,19 @@ class IdentResource:
         ident = validated_ident
 
         resp.content_type = falcon.MEDIA_HTML
+        if req.get_param("popup") is not None:
+            resp.text = generate_ident_popup(req.context, query, project, version, family, ident)
+            return
         resp.status, resp.text = generate_ident_page(
-            req.context, query, project, version, family, ident, req.get_param("popup") is not None
+            req.context,
+            query,
+            project,
+            version,
+            family,
+            ident,
+            directory=(req.get_param("dir") or "").strip("/"),
+            offset=get_offset(req),
+            all_of=req.get_param("type"),
         )
 
 
@@ -594,7 +613,7 @@ def describe_size(code: str) -> str:
     size = len(code.encode(errors="replace"))
     text = format_size(size)
     text = f"{text} bytes" if size < 1024 else f"{text[:-1]} {text[-1]}iB"
-    return f"{lines:,} {'line' if lines == 1 else 'lines'}, {text}"
+    return f"{format_count(lines, 'line')}, {text}"
 
 
 # Modes of Git, as shown by ls
@@ -774,8 +793,23 @@ def get_symbol_sections(q: Query, version: str, family: str, ident: str) -> list
     return sections
 
 
+# Generates the symbols that dynamic-references.js shows in source pages
+def generate_ident_popup(
+    ctx: RequestContext, q: Query, project: str, version: str, family: str, ident: str
+) -> str:
+    data = {
+        "searched_ident": ident,
+        "symbol_sections": get_symbol_sections(q, version, family, ident),
+        "source_base_url": get_source_base_url(project, version),
+        "symbol_exists": q.ident_exists(ident, family),
+    }
+    return ctx.jinja_env.get_template("symbols.html").render(data)
+
+
 # Generates response (status code and optionally HTML) of the `ident` route
-# popup: only the symbols, that dynamic-references.js shows in source pages
+# directory: only show the references of this directory, all if empty
+# offset: number of files with references to skip
+# all_of: type to show all definitions of
 def generate_ident_page(
     ctx: RequestContext,
     q: Query,
@@ -783,35 +817,84 @@ def generate_ident_page(
     version: str,
     family: str,
     ident: str,
-    popup: bool,
+    directory: str,
+    offset: int,
+    all_of: str | None,
 ) -> tuple[int, str]:
 
-    sections = get_symbol_sections(q, version, family, ident)
-    data = {
-        "searched_ident": ident,
-        "symbol_sections": sections,
-        "source_base_url": get_source_base_url(project, version),
-        "symbol_exists": q.ident_exists(ident, family),
-    }
-    if popup:
-        return falcon.HTTP_OK, ctx.jinja_env.get_template("symbols.html").render(data)
+    definitions = q.get_definitions(version, ident, family)
+    documentation = q.get_documentation(version, ident, family)
+    all_files = q.get_references(version, ident, family)
+    files = [f for f in all_files if not directory or f.path.startswith(directory + "/")]
+    page = files[offset : offset + results.FILES_PER_PAGE]
 
-    get_url_with_new_version = lambda v: stringify_ident_path(project, v, family, ident)
+    definitions_by_type = results.get_definitions(definitions, all_of)
+    lines = [line for _, shown, _ in definitions_by_type for line in shown]
+    lines += [(file.path, line) for file in page for line in file.lines[:3]]
+    code = results.read_lines(q, version, ident, lines)
+
     data = {
-        **get_layout_template_context(q, ctx, get_url_with_new_version, project, version),
-        **data,
+        **get_layout_template_context(
+            q,
+            ctx,
+            lambda v: stringify_ident_path(project, v, family, ident),
+            project,
+            version,
+        ),
         "current_family": family,
+        "searched_ident": ident,
+        "symbol_exists": q.ident_exists(ident, family),
+        "ident_url": stringify_ident_path(project, version, family, ident),
+        # To remove the limit to a family
+        "limit": FAMILIES[family].limit,
+        "unlimited_url": stringify_ident_path(project, version, "A", ident),
+        "definitions": [
+            results.Definitions(type, [code[line] for line in shown], more)
+            for type, shown, more in definitions_by_type
+        ],
+        "definition_count": sum(len(symbol.lines) for symbol in definitions),
+        "documentation": [(symbol.path, line) for symbol in documentation for line in symbol.lines],
+        "files": [
+            results.File(
+                file.path,
+                [code[file.path, line] for line in file.lines[:3]],
+                file.lines[3:],
+            )
+            for file in page
+        ],
+        "file_count": len(files),
+        "reference_count": sum(len(file.lines) for file in files),
+        "all_file_count": len(all_files),
+        "all_reference_count": sum(len(file.lines) for file in all_files),
+        "directories": results.get_directories(all_files),
+        "current_directory": directory,
+        "offset": offset,
+        "command": results.get_command(ident, family, directory),
     }
 
-    status = falcon.HTTP_OK if sections else falcon.HTTP_NOT_FOUND
+    found = definitions or documentation or all_files
     template = ctx.jinja_env.get_template("ident.html")
-    return (status, template.render(data))
+    return (falcon.HTTP_OK if found else falcon.HTTP_NOT_FOUND, template.render(data))
+
+
+# Returns the directory of a path with its slash, and the name
+def split_path(path: str) -> tuple[str, str]:
+    directory, slash, name = path.rpartition("/")
+    return directory + slash, name
+
+
+# Returns ex: "1 file" or "9,531 files"
+def format_count(n: int, name: str) -> str:
+    return f"{n:,} {name}{'' if n == 1 else 's'}"
 
 
 def get_jinja_env():
     loader = jinja2.FileSystemLoader(os.path.join(CURRENT_DIR, "templates"))
     env = jinja2.Environment(loader=loader, autoescape=True)
     env.filters["quote_path"] = quote_path
+    env.filters["quote_param"] = parse.quote_plus
+    env.filters["split_path"] = split_path
+    env.filters["count"] = format_count
     return env
 
 

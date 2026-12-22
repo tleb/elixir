@@ -35,6 +35,9 @@ class Family(NamedTuple):
     # Compatible strings are shown: defined in C files, used in devicetrees and
     # documented in the bindings
     compatibles: bool = False
+    # What a search limited to this family is about, and patterns of its files
+    limit: str | None = None
+    patterns: tuple[str, ...] = ()
 
 
 # Of files and searches. A and B are only for searches.
@@ -42,11 +45,34 @@ FAMILIES = {
     "A": Family(
         "All symbols", defs=("C", "D", "K", "M"), refs=("C", "D", "K", "M"), compatibles=True
     ),
-    "C": Family("C/CPP/ASM", bit=1, links=("C", "K"), defs=("C",), refs=("C",)),
-    "K": Family("Kconfig", bit=4, links=("K",), defs=("K",), refs=("C", "K", "M")),
-    "D": Family("Devicetree", bit=2, links=("D",), defs=("D",), refs=("D",), c_macros=True),
-    "B": Family("DT compatible", compatibles=True),
-    "M": Family(None, bit=8, links=("K",), defs=("M",)),
+    "C": Family(
+        "C/CPP/ASM",
+        bit=1,
+        links=("C", "K"),
+        defs=("C",),
+        refs=("C",),
+        limit="C and assembly",
+        patterns=("*.[chS]",),
+    ),
+    "K": Family(
+        "Kconfig", bit=4, links=("K",), defs=("K",), refs=("C", "K", "M"), limit="Kconfig symbols"
+    ),
+    "D": Family(
+        "Devicetree",
+        bit=2,
+        links=("D",),
+        defs=("D",),
+        refs=("D",),
+        c_macros=True,
+        limit="Devicetrees",
+        patterns=("*.dts", "*.dtsi"),
+    ),
+    "B": Family(
+        "DT compatible", compatibles=True, limit="Compatible strings", patterns=("*.dts", "*.dtsi")
+    ),
+    "M": Family(
+        None, bit=8, links=("K",), defs=("M",), limit="Makefiles", patterns=("*Makefile*",)
+    ),
 }
 
 

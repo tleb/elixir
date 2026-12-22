@@ -1,0 +1,133 @@
+#  This file is part of Elixir, a source code cross-referencer.
+#
+#  Elixir is free software: you can redistribute it and/or modify
+#  it under the terms of the GNU Affero General Public License as published by
+#  the Free Software Foundation, either version 3 of the License, or
+#  (at your option) any later version.
+#
+#  Elixir is distributed in the hope that it will be useful,
+#  but WITHOUT ANY WARRANTY; without even the implied warranty of
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  GNU Affero General Public License for more details.
+#
+#  You should have received a copy of the GNU Affero General Public License
+#  along with Elixir.  If not, see <http://www.gnu.org/licenses/>.
+
+"""What the page of an identifier shows, from the symbols that Query returns"""
+
+import re
+import shlex
+from collections import Counter
+from itertools import groupby
+from typing import NamedTuple
+
+from .families import FAMILIES, get_file_family
+from .query import Query, SymbolInstance
+from .repo import decode
+
+FILES_PER_PAGE = 60
+# Without a type in the URL. Struct members can have thousands of definitions
+DEFINITIONS_PER_TYPE = 10
+# Some files have all of their code on one line
+MAX_CODE_LENGTH = 200
+
+
+# A line of code: parts are (text, whether it is the identifier)
+class CodeLine(NamedTuple):
+    path: str
+    number: int
+    parts: list[tuple[str, bool]]
+
+
+# rest: line numbers of the references that are not in lines
+class File(NamedTuple):
+    path: str
+    lines: list[CodeLine]
+    rest: list[int]
+
+
+# more: number of definitions that are not in lines
+class Definitions(NamedTuple):
+    type: str
+    lines: list[CodeLine]
+    more: int
+
+
+# files: number of files with references
+class Directory(NamedTuple):
+    path: str
+    name: str
+    files: int
+    children: list["Directory"]
+
+
+# Finds an identifier in a line. In Kconfig files, CONFIG_FOO is written FOO
+def split_code(code: str, ident: str, path: str) -> list[tuple[str, bool]]:
+    if get_file_family(path) == "K":
+        ident = ident.removeprefix("CONFIG_")
+    code = code.strip()
+    parts = re.split(rf"(?<!\w)({re.escape(ident)})(?!\w)", code)
+    if len(code) > MAX_CODE_LENGTH:
+        # Keep the first match
+        start = max(0, len(parts[0]) - MAX_CODE_LENGTH // 2) if len(parts) > 1 else 0
+        cut = code[start : start + MAX_CODE_LENGTH]
+        parts = re.split(rf"(?<!\w)({re.escape(ident)})(?!\w)", cut)
+        parts[0] = "…" * (start > 0) + parts[0]
+        parts[-1] += "…" * (start + MAX_CODE_LENGTH < len(code))
+    return [(text, i % 2 == 1) for i, text in enumerate(parts) if text]
+
+
+# Reads the code of (path, line) pairs
+def read_lines(
+    q: Query, version: str, ident: str, lines: list[tuple[str, int]]
+) -> dict[tuple[str, int], CodeLine]:
+    files = {
+        path: q.get_file_raw(version, "/" + path).split(b"\n")
+        for path in {path for path, _ in lines}
+    }
+    result = {}
+    for path, number in lines:
+        content = files[path]
+        code = decode(content[number - 1]) if number <= len(content) else ""
+        result[path, number] = CodeLine(path, number, split_code(code, ident, path))
+    return result
+
+
+# all_of: the type to show all definitions of
+def get_definitions(symbols: list[SymbolInstance], all_of: str | None) -> list[tuple]:
+    """(type, (path, line) pairs, number of those left out), in the same order"""
+    result = []
+    for type, group in groupby(symbols, key=lambda symbol: symbol.type):
+        lines = [(symbol.path, line) for symbol in group for line in symbol.lines]
+        shown = lines if type == all_of else lines[:DEFINITIONS_PER_TYPE]
+        result.append((type, shown, len(lines) - len(shown)))
+    return result
+
+
+# Two levels of directories, with their number of files. Files are sorted by path.
+def get_directories(files: list[SymbolInstance]) -> list[Directory]:
+    counts = Counter()
+    for file in files:
+        parts = file.path.split("/")[:-1]
+        counts.update("/".join(parts[:n]) for n in (1, 2) if n <= len(parts))
+    directories = {}
+    for path in sorted(counts):
+        parent, _, name = path.rpartition("/")
+        directory = Directory(path, name, counts[path], [])
+        if parent:
+            directories[parent].children.append(directory)
+        else:
+            directories[path] = directory
+    return list(directories.values())
+
+
+# The command that would find about the same references
+def get_command(ident: str, family: str, directory: str) -> str:
+    command = f"git grep -n {shlex.quote(ident)}"
+    patterns = FAMILIES[family].patterns
+    if directory:
+        directory += "/"
+        patterns = [directory + pattern for pattern in patterns] or [directory]
+    if patterns:
+        command += " -- " + " ".join(shlex.quote(pattern) for pattern in patterns)
+    return command

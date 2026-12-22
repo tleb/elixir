@@ -227,7 +227,7 @@ def test_lines_of_identifiers(pages, tree):
     for url, page in pages.items():
         if "/ident/" not in url or page.status_code != 200:
             continue
-        tag, name = url.split("/")[2], unquote(url.split("/")[-1])
+        tag, name = url.split("/")[2], unquote(url.split("/")[-1].split("?")[0])
         for path, line in re.findall(r'href="/linux/[^/]+/source/([^"]+)#L(\d+)"', page.text):
             text = repo.decode(tree[tag, unquote(path)]).split("\n")[int(line) - 1]
             assert name.removeprefix("CONFIG_") in text or text == "/**", (url, path, line)
@@ -237,7 +237,9 @@ def test_lines_of_identifiers(pages, tree):
 
 def test_definitions_are_sorted_by_path(pages):
     page = pages["/linux/v6.1/C/ident/shared"].text
-    assert re.findall(r"<strong>(.*?)</strong>,", page) == ["a.c", "copy/lib.c", "lib.c"]
+    definitions = page.split("<h2>Definitions</h2>")[1].split("<h2>")[0]
+    paths = re.findall(r'<a href="/linux/v6.1/source/.*?">(.*?):\d+</a>', definitions)
+    assert paths == ["a.c", "copy/lib.c", "lib.c"]
 
 
 def test_current_version_in_menu(pages):

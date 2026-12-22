@@ -6,17 +6,152 @@
 
 {% block description -%}
     Elixir Cross Referencer - {{ searched_ident }} identifier references search for {{ current_project|capitalize }} {{ current_tag }}.
-    {%- for title, type, symbols in symbol_sections if symbols -%}
-        {%- if (symbols|length) == 1 %}
-            {{ title }} {{- ' as a '+type if type else '' }} in {{ symbols[0].path }}.
-        {%- else %}
-            {{ title }} in {{ symbols|length }} files {{- ' as a '+type if type else '' -}}: {{ symbols[0].path }}...
-        {%- endif %}
-    {%- endfor -%}
+    {%- for type, lines, more in definitions %}
+        Defined as a {{ type }} in {{ lines[0].path }} {{- ' and others' if lines|length > 1 }}.
+    {%- endfor %}
+    {%- if all_file_count %} Referenced in {{ all_file_count|count('file') }}.{% endif -%}
 {%- endblock -%}
 
+{% block head %}
+        <link rel="canonical" href="{{ ident_url }}">
+{% endblock %}
+
+{% macro code(line) -%}
+    {%- for text, is_ident in line.parts -%}
+        {%- if is_ident %}<mark>{{ text }}</mark>{% else %}{{ text }}{% endif -%}
+    {%- endfor -%}
+{%- endmacro %}
+
+{% macro directory_link(directory) -%}
+<a href="{{ ident_url }}?dir={{ directory.path|quote_param }}" rel="nofollow" data-filter="{{ directory.path }}"
+    {%- if directory.path == current_directory %} aria-current="true" {%- endif %}>{{ directory.name }} <span>{{ '{:,}'.format(directory.files) }}</span></a>
+{%- endmacro %}
+
+{% block sidebar %}
+{% if directories %}
+<aside class="sidebar" id="sidebar" aria-label="Directories with references">
+    <div class="sidebar-title">
+        <h2>Referenced in</h2>
+        <button type="button" class="close-sidebar icon-cross" title="Close the sidebar"></button>
+    </div>
+    <div class="filter visible-if-js">
+        <input type="text" placeholder="Filter directories" aria-label="Filter directories">
+        <span class="icon-filter"></span>
+    </div>
+    <nav class="directories" aria-label="Directories">
+        <ul>
+            <li><a href="{{ ident_url }}" {%- if not current_directory %} aria-current="true" {%- endif %}>all files <span>{{ '{:,}'.format(all_file_count) }}</span></a></li>
+        </ul>
+        <section>
+            <ul>
+            {% for directory in directories %}
+                <li>{{ directory_link(directory) }}
+                {% if directory.children %}
+                    <ul class="tree">
+                    {% for child in directory.children %}
+                        <li>{{ directory_link(child) }}</li>
+                    {% endfor %}
+                    </ul>
+                {% endif %}
+                </li>
+            {% endfor %}
+            </ul>
+        </section>
+    </nav>
+</aside>
+{% endif %}
+{% endblock %}
+
 {% block main %}
+<div class="lxrident">
+    <div class="ident-title">
+        {% if directories %}
+        <a class="button open-sidebar icon-menu" href="#sidebar" title="Directories"></a>
+        {% endif %}
+        <div>
+            <h1>{{ searched_ident }}</h1>
+            {% if definitions or documentation or all_file_count %}
+            <p class="muted">{{ definition_count|count('definition') }}, {{ all_reference_count|count('reference') }} in {{ all_file_count|count('file') }}</p>
+            {% endif %}
+        </div>
+        {% if limit %}
+        <a class="limit" href="{{ unlimited_url }}" title="Search everything">{{ limit }} only <span class="icon-cross"></span></a>
+        {% endif %}
+    </div>
 
-{% include 'symbols.html' %}
+    {% if not (definitions or documentation or all_file_count) %}
+    <h2>Unknown identifier '{{ searched_ident }}'</h2>
+    {% if symbol_exists %}
+    <div id="error-details">
+        The '{{ searched_ident }}' symbol is defined in another version.
+        Elixir cannot efficiently tell where.
+    </div>
+    {% endif %}
+    {% else %}
 
+    <h2>Definitions</h2>
+    {% if definitions %}
+    <div class="definitions">
+    {% for type, lines, more in definitions %}
+        {% for line in lines %}
+        {% set url = source_base_url ~ '/' ~ line.path|quote_path ~ '#L' ~ line.number %}
+        <div class="definition">
+            <em>{{ type }}</em>
+            <div>
+                <a href="{{ url }}">{{ line.path }}:{{ line.number }}</a>
+                {% if line.parts %}<code>{{ code(line) }}</code>{% endif %}
+            </div>
+        </div>
+        {% endfor %}
+        {% if more %}
+        <div class="definition">
+            <em>{{ type }}</em>
+            <a href="{{ ident_url }}?type={{ type }}" rel="nofollow">{{ '{:,}'.format(more) }} more</a>
+        </div>
+        {% endif %}
+    {% endfor %}
+    </div>
+    {% else %}
+    <p class="muted">No definitions found.</p>
+    {% endif %}
+
+    {% if documentation %}
+    <h2>Documentation</h2>
+    <div class="definitions">
+    {% for path, number in documentation %}
+        <div class="definition">
+            <a href="{{ source_base_url }}/{{ path|quote_path }}#L{{ number }}">{{ path }}:{{ number }}</a>
+        </div>
+    {% endfor %}
+    </div>
+    {% endif %}
+
+    <h2>References</h2>
+    <p class="command">{{ command }}</p>
+    <p class="muted">
+        {{- reference_count|count('reference') }} in {{ file_count|count('file') -}}
+        {%- if offset %}, from file {{ '{:,}'.format(offset + 1) }}{% endif -%}
+    </p>
+    <div class="files">
+    {% for file in files %}
+        {% set url = source_base_url ~ '/' ~ file.path|quote_path %}
+        {% set directory, name = file.path|split_path %}
+        <section>
+            <h3><a href="{{ url }}#L{{ file.lines[0].number }}">{{ directory }}<strong>{{ name }}</strong></a></h3>
+            {% for line in file.lines %}
+            <a class="line" href="{{ url }}#L{{ line.number }}"><span>{{ line.number }}</span><code>{{ code(line) }}</code></a>
+            {% endfor %}
+            {% if file.rest %}
+            <a class="line" href="{{ url }}#L{{ file.rest[0] }}"><span></span><em>… {{ '{:,}'.format(file.rest|length) }} more in this file</em></a>
+            {% endif %}
+        </section>
+    {% endfor %}
+    </div>
+    {% set next = offset + files|length %}
+    {% if next < file_count %}
+    <a class="button more-files" rel="nofollow"
+        href="{{ ident_url }}?{% if current_directory %}dir={{ current_directory|quote_param }}&{% endif %}offset={{ next }}">Show more files ({{ '{:,}'.format(file_count - next) }} left)</a>
+    {% endif %}
+    {% endif %}
+</div>
 {% endblock %}

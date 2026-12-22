@@ -20,3 +20,6 @@ _format_lines
 
 # A field of a route
 subcmd
+
+# Used by the templates
+rest

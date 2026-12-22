@@ -273,16 +273,20 @@ function setupSidebar() {
   });
 }
 
-function setupSymbolsFilter() {
+// Items can have a data-filter if it is not their text that has to match
+function setupSidebarFilter() {
   const input = document.querySelector('.sidebar .filter input');
-  const sections = Array.from(document.querySelectorAll('.symbols section'));
+  const sections = Array.from(document.querySelectorAll('.sidebar section'));
+  const matches = (link, filter) =>
+    (link.dataset.filter || link.textContent).toLowerCase().includes(filter);
 
   input?.addEventListener('input', _ => {
     const filter = input.value.trim().toLowerCase();
     for (const section of sections) {
       let shown = 0;
       for (const item of section.querySelectorAll('li')) {
-        item.hidden = !item.textContent.toLowerCase().includes(filter);
+        // A directory is shown when one of its children matches
+        item.hidden = !Array.from(item.querySelectorAll('a')).some(link => matches(link, filter));
         shown += !item.hidden;
       }
       section.hidden = shown === 0;
@@ -336,6 +340,40 @@ function setupCurrentSymbol() {
     }
   });
   update();
+}
+
+/* Results */
+
+// Adds the next files below those of the page. Without this, the link opens a
+// page that only has those.
+function setupMoreFiles() {
+  const link = document.querySelector('.more-files');
+  link?.addEventListener('click', async e => {
+    if (e.ctrlKey || e.metaKey || e.shiftKey) {
+      return;
+    }
+    e.preventDefault();
+    if (link.classList.contains('loading')) {
+      return;
+    }
+    link.classList.add('loading');
+    const response = await fetch(link.href).catch(_ => null);
+    link.classList.remove('loading');
+    if (!response?.ok) {
+      location.href = link.href;
+      return;
+    }
+
+    const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+    document.querySelector('.files').append(...page.querySelectorAll('.files > section'));
+    const next = page.querySelector('.more-files');
+    if (next) {
+      link.href = next.getAttribute('href');
+      link.textContent = next.textContent;
+    } else {
+      link.remove();
+    }
+  });
 }
 
 /* Scrolling */
@@ -416,7 +454,8 @@ document.addEventListener('DOMContentLoaded', _ => {
   setupHeader();
 
   setupSidebar();
-  setupSymbolsFilter();
+  setupSidebarFilter();
+  setupMoreFiles();
   setupLineRangeHandlers();
   setupCurrentSymbol();
   setupKeyboardScrolling();

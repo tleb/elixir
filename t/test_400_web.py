@@ -43,10 +43,12 @@ def test_identifier_query(client):
     assert result.status_code == 200
     assert result.headers["content-type"].startswith("text/html")
     assert "gsb_buffer" in result.text
-    assert "<h2>Defined in 1 files as a struct" in result.text
+    assert "<h1>gsb_buffer</h1>" in result.text
+    assert "1 definition, " in result.text
+    assert "<em>struct</em>" in result.text
     assert 'href="/testproj/v5.4/source/drivers/i2c/i2c-core-acpi.c#L23"' in result.text
-    assert "<strong>drivers/i2c/i2c-core-acpi.c</strong>" in result.text
-    assert "line 23" in result.text
+    assert ">drivers/i2c/i2c-core-acpi.c:23</a>" in result.text
+    assert "git grep -n gsb_buffer -- &#39;*.[chS]&#39;" in result.text
 
 
 def test_popup(client):
@@ -54,7 +56,7 @@ def test_popup(client):
     popup = get(client, url + "gsb_buffer?popup")
     assert popup.status_code == 200
     assert popup.text.startswith('<div class="lxrident">')
-    assert popup.text in get(client, url + "gsb_buffer").text
+    assert "Defined in 1 files as a struct" in popup.text
     popup = get(client, url + "none?popup")
     assert popup.status_code == 200
     assert "Unknown identifier" in popup.text
@@ -84,7 +86,7 @@ def test_unknown_identifier(client):
 def test_ident_query_documented_function(client):
     result = get(client, "/testproj/v5.4/ident/i2c_acpi_get_i2c_resource")
     assert result.headers["content-type"].startswith("text/html")
-    assert "Documented in 1" in result.text
+    assert "<h2>Documentation</h2>" in result.text
     assert "drivers/i2c/i2c-core-acpi.c#L45" in result.text
 
 
