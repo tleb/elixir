@@ -20,6 +20,7 @@
 import html
 import posixpath
 import re
+from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import quote, unquote, urldefrag, urljoin
 
 import history
@@ -210,3 +211,10 @@ def test_unusual_paths(client):
         assert page.headers["location"] == f"/linux/v6.0/source/{path}"
     assert client.simulate_get("/linux/v6.0/source/a%00b").status_code == 400
     assert client.simulate_get("/linux/v6.0/source/%FF").status_code == 404
+
+
+def test_threads(client, pages):
+    urls = [url for url, page in pages.items() if is_html(page)][:200]
+    with ThreadPoolExecutor(4) as pool:
+        results = pool.map(client.simulate_get, urls)
+        assert all(page.text == pages[url].text for url, page in zip(urls, results, strict=True))

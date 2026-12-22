@@ -97,6 +97,11 @@ class Query:
     def close(self):
         self.db.close()
 
+    # A connection only has the result of its last query: threads need their own.
+    # They share the memory of the database, and making one takes 4 µs
+    def _execute(self, query, params):
+        return self.db.cursor().execute(query, params)
+
     # Returns the name of a version given by name, tag or former name, or as
     # latest or latest-rc. None if it is not indexed
     def get_version_name(self, version):
@@ -115,7 +120,7 @@ class Query:
         if not names:
             return set()
         # In one step, DuckDB would filter on has_comp instead of using the index
-        rows = self.db.execute(
+        rows = self._execute(
             "WITH found AS MATERIALIZED (SELECT name, has_comp FROM idents WHERE name IN ("
             + _placeholders(names)
             + ")) SELECT name FROM found WHERE has_comp",
@@ -127,7 +132,7 @@ class Query:
     def files_exist(self, version, paths):
         if not paths:
             return set()
-        rows = self.db.execute(
+        rows = self._execute(
             """
             WITH files AS (SELECT filepath FROM version_objects WHERE versionid = ?)
             SELECT path FROM (SELECT unnest(?::VARCHAR[]) AS path)
@@ -144,7 +149,7 @@ class Query:
         family = FAMILIES[family]
         def_mask = sum(FAMILIES[f].bit for f in family.links)
         macro_mask = FAMILIES["C"].bit if family.c_macros else 0
-        rows = self.db.execute(
+        rows = self._execute(
             "SELECT name FROM idents WHERE name IN ("
             + _placeholders(words)
             + ") AND (def_fams & ? <> 0 OR macro_fams & ? <> 0)",
@@ -205,12 +210,12 @@ class Query:
         # A range is faster than starts_with(), as idents is sorted by name
         last = ident_prefix[-1:]
         upper = ident_prefix[:-1] + chr(ord(last) + 1) if last else chr(0x10FFFF)
-        rows = self.db.execute(query, [ident_prefix, upper]).fetchall()
+        rows = self._execute(query, [ident_prefix, upper]).fetchall()
         return [name for (name,) in rows]
 
     # Returns the id of a name that has a definition, in any version, or None
     def _identid(self, ident, family):
-        row = self.db.execute(
+        row = self._execute(
             "SELECT identid, has_def, has_comp FROM idents WHERE name = ?", [ident]
         ).fetchone()
         if row is None:
@@ -224,7 +229,7 @@ class Query:
 
     # Runs a query of (path, lines) rows
     def _symbols(self, query, params, type=None):
-        rows = self.db.execute(query, params).fetchall()
+        rows = self._execute(query, params).fetchall()
         return [SymbolInstance(path, lines, type) for path, lines in rows]
 
     # The files of this family that have a compatible string
@@ -243,7 +248,7 @@ class Query:
     def get_definitions(self, version, ident, family):
         if family == "B":
             return self._compatibles(version, ident, "C", "compatible")
-        rows = self.db.execute(
+        rows = self._execute(
             """
             SELECT vo.filepath, [d.defline], d.deftype
             FROM defs d JOIN version_objects vo ON vo.versionid = ? AND vo.blobid = d.blobid
