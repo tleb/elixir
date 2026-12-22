@@ -143,6 +143,15 @@ def score_path(text: str, path: str, words: bool) -> Suggestion:
     return Suggestion(score, kind, path)
 
 
+# The name in code such as "struct clk *", "kfree(ptr);" or "&init_task"
+_CODE = re.compile(r"[&*\s]*(?:(?:struct|union|enum)\s+)?(\w+)\s*(?:\(.*|[*;,\s]*)", re.ASCII)
+
+
+def get_searched_ident(text: str) -> str:
+    match = _CODE.fullmatch(text)
+    return match.group(1) if match else text
+
+
 def _find_best(q: Query, version: str, text: str, names: list[FoundIdent]) -> dict[str, Suggestion]:
     """The best of these names, at least MAX_SUGGESTIONS if the version defines as many"""
     # Kinds are only known for names of the version. They can only lower a score,
@@ -173,6 +182,7 @@ def search(q: Query, version: str, text: str) -> list[Suggestion]:
         for path, words in q.find_paths(version, text):
             found[path] = score_path(text, path, words)
 
+    text = get_searched_ident(text)
     if validate_ident(text) is not None:
         names = q.find_names(text)
         idents = _find_best(q, version, text, names)
@@ -195,10 +205,11 @@ def find_closest(q: Query, version: str, text: str, idents: bool = True) -> list
         return []
     found = []
 
-    if idents and validate_ident(text) is not None:
-        max_distance = max(2, len(text) // 4)
-        for ident, distance in q.find_closest_idents(version, text, max_distance):
-            suggestion = score_ident(text, ident)
+    name = get_searched_ident(text)
+    if idents and validate_ident(name) is not None:
+        max_distance = max(2, len(name) // 4)
+        for ident, distance in q.find_closest_idents(version, name, max_distance):
+            suggestion = score_ident(name, ident)
             score = math.log10(1 + ident.nrefs) / 3 - distance
             found.append(suggestion._replace(score=score))
 

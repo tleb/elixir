@@ -124,6 +124,13 @@ def names(root):
         ("arm_smccc", ["ARM_smccc_Smc"]),
         ("operations", ["file_operations"]),
         ("config", ["CONFIG_SMP", "config_item", "CONFIG_SLUB"]),
+        # As in code
+        ("struct file_operations", ["file_operations"]),
+        ("struct file_operations *", ["file_operations"]),
+        ("clk_prepare(", ["clk_prepare", "clk_prepare_enable"]),
+        ("clk_prepare(clk);", ["clk_prepare", "clk_prepare_enable"]),
+        ("&slub_debug,", ["slub_debug"]),
+        ("struct", []),
         # In parts
         ("mmslub", ["mm/slub.c"]),
         ("schedfair", ["kernel/sched/fair.c"]),
@@ -184,6 +191,7 @@ def test_closest(client):
     assert closest("/linux/v6.1/search?q=file_opertions") == ["ident/file_operations"]
     assert closest("/linux/v6.1/ident/klk_prepare_enable") == ["ident/clk_prepare_enable"]
     assert closest("/linux/v6.1/search?q=smp_procesor_id") == ["ident/smp_processor_id"]
+    assert closest("/linux/v6.1/search?q=struct+file_opertions") == ["ident/file_operations"]
     assert closest("/linux/v6.1/search?q=nothing_like_this") == []
     assert closest("/linux/v6.1/search?q=%3Cb%3E") == []
 
@@ -236,6 +244,7 @@ def test_form(client):
         "CLK": "/linux/v6.1/ident/clk",
         " slub.c ": "/linux/v6.1/source/mm/slub.c",
         "arm,gic": "/linux/v6.1/ident/arm%2Cgic-v3",
+        "struct clk *": "/linux/v6.1/ident/clk",
         "": "/linux/v6.1/source",
     }.items():
         assert submit(text).status_code == 302
