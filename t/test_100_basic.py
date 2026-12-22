@@ -570,7 +570,7 @@ def test_autocomplete_order_is_utf8_bytewise(tmp_path):
     conn = data.connect_rw(str(data_dir / "data.duckdb"))
     try:
         for i, name in enumerate(names):
-            conn.execute("INSERT INTO idents VALUES (?, ?, 1, 0, true, false)", [i, name])
+            conn.execute("INSERT INTO idents VALUES (?, ?, 1, 0, true, false, 0)", [i, name])
             conn.execute("INSERT INTO defs VALUES (?, 0, 1, 'function', 'C')", [i])
     finally:
         conn.close()

@@ -18,9 +18,10 @@
 
 """DuckDB storage layer for Elixir, one file per project.
 
-defs, refs, docs and version_objects have no index, they are fast to look up
-because they are sorted. New rows go to <table>_stage, then compact() writes
-everything, sorted, to a new file. <table>_all has both.
+defs, refs, docs and version_objects are fast to look up without an index because
+they are sorted. Only defs has one, to find the definitions of a file. New rows go
+to <table>_stage, then compact() writes everything, sorted, to a new file.
+<table>_all has both.
 
 One process can have a database open for writing, or many for reading. The
 others get a duckdb.IOException.
@@ -86,7 +87,8 @@ def connect_rw(path, threads=2, memory_limit="512MB"):
             def_fams   SMALLINT,
             macro_fams SMALLINT,
             has_def    BOOLEAN NOT NULL DEFAULT false,
-            has_comp   BOOLEAN NOT NULL DEFAULT false
+            has_comp   BOOLEAN NOT NULL DEFAULT false,
+            nrefs      INTEGER NOT NULL DEFAULT 0
         );
 
         CREATE TABLE IF NOT EXISTS version_objects (
@@ -174,12 +176,15 @@ def compact(src, dst, threads=2, memory_limit="512MB"):
                        CASE WHEN bool_or(shown)
                             THEN coalesce(bit_or(bit) FILTER (macro), 0) END AS macro_fams,
                        bool_or(NOT comp) AS has_def,
-                       bool_or(comp) AS has_comp
-                FROM d GROUP BY identid)
+                       bool_or(comp) AS has_comp,
+                       count(*) FILTER (comp) AS ncomps
+                FROM d GROUP BY identid),
+            r AS (SELECT identid, sum(len(reflines)) AS nrefs FROM src.refs_all GROUP BY identid)
             INSERT INTO idents
             SELECT i.identid, i.name, f.def_fams, f.macro_fams,
-                   coalesce(f.has_def, false), coalesce(f.has_comp, false)
-            FROM src.idents i LEFT JOIN f USING (identid)
+                   coalesce(f.has_def, false), coalesce(f.has_comp, false),
+                   coalesce(r.nrefs, 0) + coalesce(f.ncomps, 0)
+            FROM src.idents i LEFT JOIN f USING (identid) LEFT JOIN r USING (identid)
             ORDER BY name
             """,
             [{f: family.bit for f, family in FAMILIES.items() if family.bit}, list(VALID_DEFTYPES)],
@@ -192,6 +197,7 @@ def compact(src, dst, threads=2, memory_limit="512MB"):
             INSERT INTO refs            FROM src.refs_all            ORDER BY identid, blobid, family;
             INSERT INTO docs            FROM src.docs_all            ORDER BY identid, blobid, line, family;
             CREATE INDEX idx_idents_name ON idents(name);
+            CREATE INDEX idx_defs_blobid ON defs(blobid);
             DETACH src;
             CHECKPOINT;
         """)
