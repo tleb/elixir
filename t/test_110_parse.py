@@ -20,6 +20,7 @@ from pathlib import Path
 
 from elixir import parse
 from elixir.families import get_file_family
+from elixir.projects import PROJECTS
 
 TREE = Path(__file__).resolve().parent / "tree"
 
@@ -181,3 +182,35 @@ def test_compatibles():
     assert parse.parse_compatibles(blob, "D") == [("ti,a", 1), ("b", 1)]
     blob = b"- ti,a: x\n"
     assert parse.parse_compatibles(blob, "B") == [("ti,a", 1)]
+
+
+def test_annotations():
+    """They are not the names of variables and structs, but their macros are kept"""
+    blob = b"""#define __packed __attribute__((__packed__))
+struct a { int x; } __packed;
+struct __packed b { int x; };
+struct c { int y __aligned(8); } __packed __aligned(8);
+static const struct a table[] __initconst = {
+};
+static struct a last __aligned(4) __initconst = { 1 };
+/**
+ * count - Number
+ */
+int count __initconst = 1;
+"""
+    annotations = PROJECTS["linux"].annotations
+    assert sorted(parse.parse_defs([(blob, b"a.c", "C")], annotations)[0]) == [
+        ("__packed", "macro", 1),
+        ("a", "struct", 2),
+        ("b", "struct", 3),
+        ("c", "struct", 4),
+        ("count", "variable", 11),
+        ("last", "variable", 7),
+        ("table", "variable", 5),
+        ("x", "member", 2),
+        ("x", "member", 3),
+        ("y", "member", 4),
+    ]
+    assert parse.parse_docs([blob], annotations) == [[("count", 8)]]
+    names = [name for name, _, _ in parse.parse_defs([(blob, b"a.c", "C")])[0]]
+    assert "__initconst" in names and "last" not in names

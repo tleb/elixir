@@ -47,9 +47,9 @@ def _temp_name(i, filename):
     return b"%d-%s%s%s" % (i, stem[:200], dot, extension[:48])
 
 
-def _ctags(flags, files):
+def _ctags(flags, files, annotations=()):
     """From {key: (blob, filename)} to {key: [(name, kind, line number)]}, with
-    names as bytes"""
+    names as bytes. annotations: see Project"""
     tags = {key: [] for key in files}
     if not files:
         return tags
@@ -62,7 +62,8 @@ def _ctags(flags, files):
                 f.write(blob)
             keys[path] = key
 
-        p = subprocess.run((b"ctags", b"-x") + flags + tuple(keys), capture_output=True)
+        ignored = tuple(b"-D%s=" % os.fsencode(name) for name in annotations)
+        p = subprocess.run((b"ctags", b"-x") + flags + ignored + tuple(keys), capture_output=True)
 
     for line in _lines(p.stdout):
         # name, kind, line number, path and source code. Names with spaces,
@@ -109,7 +110,7 @@ def _family_defs(blob, family, tags):
     return [d for d in defs if family == "K" or not is_config(d[0])]
 
 
-def parse_defs(files):
+def parse_defs(files, annotations=()):
     """From (blob, filename, family) files to a list of (name, type, line) for
     each"""
     out = [[] for _ in files]
@@ -119,7 +120,7 @@ def parse_defs(files):
             for i, (blob, filename, f) in enumerate(files)
             if f == family
         }
-        for i, tags in _ctags(flags, chunk).items():
+        for i, tags in _ctags(flags, chunk, annotations).items():
             out[i] = _family_defs(files[i][0], family, tags)
     return out
 
@@ -188,12 +189,12 @@ def _doc_comments(blob, tags):
     return out
 
 
-def parse_docs(blobs):
+def parse_docs(blobs, annotations=()):
     """From C files to a list of (name, line) for each, where line is the one of
     the opening /**"""
     chunk = {i: (blob, b"") for i, blob in enumerate(blobs) if b"/**" in blob}
     out = [[] for _ in blobs]
-    for i, tags in _ctags(_DOCS_FLAGS, chunk).items():
+    for i, tags in _ctags(_DOCS_FLAGS, chunk, annotations).items():
         out[i] = _doc_comments(blobs[i], [tag for tag in tags if tag[0] != b"operator"])
     return out
 

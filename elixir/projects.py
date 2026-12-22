@@ -59,6 +59,9 @@ class Project:
     accept_moving_git_tags: bool = False
     # Devicetree compatible strings
     dts_comp: bool = False
+    # Annotations of structs and variables, such as __packed: ctags would take
+    # them for the name of what they annotate. With "(x)" if they have arguments.
+    annotations: tuple = ()
     # Links that only make sense in some projects, see filters.py
     filters: tuple = ()
     # The comment character of assembly files depends on the architecture:
@@ -92,6 +95,11 @@ PROJECTS = {
         skip=r"sandbox/.*|arm_cca_.*|lts-test|for-v0\.4/.*",
         dts_comp=True,
         filters=(filters.system_includes("include"),),
+        annotations=(
+            "__aligned(x)",
+            "__packed",
+            "__unused",
+        ),
     ),
     "barebox": Project(
         remotes=("https://git.pengutronix.de/git/barebox",),
@@ -104,6 +112,12 @@ PROJECTS = {
             *filters.KCONFIG,
             filters.system_includes("include"),
             *filters.MAKEFILE,
+        ),
+        annotations=(
+            "__aligned(x)",
+            "__initdata",
+            "__maybe_unused",
+            "__packed",
         ),
     ),
     "bluez": Project(
@@ -127,6 +141,11 @@ PROJECTS = {
         names=((r"\d+\.\d+(\.\d+)?", TAG),),
         rc=None,
         filters=(filters.dts_includes, *filters.KCONFIG, *filters.MAKEFILE),
+        annotations=(
+            "__aligned(x)",
+            "__packed",
+            "__weak",
+        ),
     ),
     "dpdk": Project(
         remotes=(
@@ -140,6 +159,13 @@ PROJECTS = {
         rc=r".*-rc\d+",
         # There is a v23.11.5-rc1 too, on another commit
         skip=r"23\.11\.5-rc1",
+        annotations=(
+            "__packed",
+            "__rte_aligned(x)",
+            "__rte_cache_aligned",
+            "__rte_packed_begin",
+            "__rte_packed_end",
+        ),
     ),
     "freebsd": Project(
         remotes=("https://git.freebsd.org/src.git",),
@@ -152,6 +178,14 @@ PROJECTS = {
         skip=r"(bc|upstream|vendors?|verndor)/.*|(llvmorg|zfs)-.*"
         r"|release/.*(_cvs|-p\d+)|release/\d+\.\d+(\.\d+\.\d+)?"
         r"|2023\.08\.19-.*|here",
+        annotations=(
+            "____cacheline_aligned",
+            "____cacheline_aligned_in_smp",
+            "__aligned(x)",
+            "__hidden",
+            "__packed",
+            "__read_mostly",
+        ),
     ),
     "glibc": Project(
         remotes=("https://sourceware.org/git/glibc.git",),
@@ -221,6 +255,24 @@ PROJECTS = {
             "x86": "x86",
             "xtensa": "xtensa",
         },
+        annotations=(
+            "____cacheline_aligned",
+            "____cacheline_aligned_in_smp",
+            "____cacheline_internodealigned_in_smp",
+            "__aligned(x)",
+            "__cpuinitdata",
+            "__devinitconst",
+            "__devinitdata",
+            "__initconst",
+            "__initdata",
+            "__maybe_unused",
+            "__packed",
+            "__randomize_layout",
+            "__read_mostly",
+            "__refdata",
+            "__ro_after_init",
+            "__weak",
+        ),
     ),
     "llvm": Project(
         remotes=("https://github.com/llvm/llvm-project.git",),
@@ -255,12 +307,24 @@ PROJECTS = {
         names=((r"\d+\.\d+\.\d+(-rc\d+)?", TAG),),
         rc=r".*-rc\d+",
         skip=r"20160825-for-lmg",
+        annotations=(
+            "__aligned(x)",
+            "__maybe_unused",
+            "__nex_bss",
+            "__nex_data",
+            "__packed",
+            "__weak",
+        ),
     ),
     "opensbi": Project(
         remotes=("https://github.com/riscv-software-src/opensbi",),
         names=((r"v\d+\.\d+(\.\d+)?", TAG),),
         rc=None,
         filters=filters.KCONFIG,
+        annotations=(
+            "__aligned(x)",
+            "__packed",
+        ),
     ),
     "qemu": Project(
         remotes=("https://gitlab.com/qemu-project/qemu.git",),
@@ -269,6 +333,10 @@ PROJECTS = {
         # release_0_5_1 to release_0_10_2 are duplicates
         skip=r"release_.*|initial",
         filters=filters.KCONFIG,
+        annotations=(
+            "QEMU_ALIGNED(x)",
+            "QEMU_PACKED",
+        ),
     ),
     "toybox": Project(
         remotes=("https://github.com/landley/toybox.git",),
@@ -302,6 +370,11 @@ PROJECTS = {
             "x86": "x86",
             "xtensa": "xtensa",
         },
+        annotations=(
+            "__aligned(x)",
+            "__initdata",
+            "__packed",
+        ),
     ),
     "uclibc-ng": Project(
         remotes=("https://git.uclibc-ng.org/git/uclibc-ng.git",),
@@ -325,6 +398,14 @@ PROJECTS = {
         # Release candidates are tagged 4.9.0-rc1
         skip=r"\d.*|(xen|split|latest)-.*|beta1|ia64-stable|semistable"
         r"|sparse-tree-deprecated",
+        annotations=(
+            "__aligned(x)",
+            "__cacheline_aligned",
+            "__initdata",
+            "__packed",
+            "__read_mostly",
+            "__ro_after_init",
+        ),
     ),
     "zephyr": Project(
         remotes=("https://github.com/zephyrproject-rtos/zephyr",),
@@ -335,6 +416,11 @@ PROJECTS = {
         skip=r"zephyr-v.*",
         dts_comp=True,
         filters=(filters.dts_includes, *filters.KCONFIG, filters.system_includes("include")),
+        annotations=(
+            "__aligned(x)",
+            "__in_section(a, b, c)",
+            "__packed",
+        ),
     ),
     # The project of the test suite
     "testproj": Project(

@@ -180,8 +180,9 @@ def parse_blobs(job):
         (idx, families.get_file_family(filename), filename, path, repo.get_blob(repo_dir, hash))
         for idx, filename, path, hash in blobs
     ]
-    write_rows(rows_dir, "defs", DEFS_SCHEMA, number, defs_rows(files))
-    write_rows(rows_dir, "docs", DOCS_SCHEMA, number, docs_rows(files))
+    annotations = projects.PROJECTS[project].annotations
+    write_rows(rows_dir, "defs", DEFS_SCHEMA, number, defs_rows(files, annotations))
+    write_rows(rows_dir, "docs", DOCS_SCHEMA, number, docs_rows(files, annotations))
     comps = comps_rows(files) if dts_comp else []
     write_rows(rows_dir, "comps", DOCS_SCHEMA, number, comps)
     write_rows(rows_dir, "refs", REFS_SCHEMA, number, refs_rows(files, project))
@@ -195,18 +196,20 @@ def parse_bindings(job):
     write_rows(rows_dir, "bindings", BINDINGS_SCHEMA, number, rows)
 
 
-def defs_rows(files):
+def defs_rows(files, annotations):
     files = [file for file in files if file[1] in parse.DEFS_FLAGS]
-    out = parse.parse_defs([(blob, filename, family) for _, family, filename, _, blob in files])
+    out = parse.parse_defs(
+        [(blob, filename, family) for _, family, filename, _, blob in files], annotations
+    )
     rows = []
     for (idx, family, *_), defs in zip(files, out, strict=True):
         rows.extend((name, idx, line, type, family) for name, type, line in defs)
     return rows
 
 
-def docs_rows(files):
+def docs_rows(files, annotations):
     files = [file for file in files if file[1] in parse.DEFS_FLAGS]
-    out = parse.parse_docs([blob for *_, blob in files])
+    out = parse.parse_docs([blob for *_, blob in files], annotations)
     rows = []
     for (idx, family, *_), docs in zip(files, out, strict=True):
         rows.extend((name, idx, line, family) for name, line in docs)
