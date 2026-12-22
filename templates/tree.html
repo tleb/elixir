@@ -15,37 +15,41 @@
 {% block main %}
 
 <div class="lxrtree">
+    <p class="command">ls -lh {{ path[1:] ~ '/' if path else './' }}</p>
     <table>
+        <thead class="screenreader">
+            <tr><th>Mode</th><th>Size</th><th>Name</th></tr>
+        </thead>
         <tbody>
         {% if back_url is not none %}
             <tr>
-                <td><a class="tree-icon icon-back" href="{{ back_url }}">Parent directory</a></td>
-                <td><a tabindex="-1" class="size" href="{{ back_url }}"></a></td>
+                <td class="mode">drwxr-xr-x</td>
+                <td class="size">-</td>
+                <td class="name directory"><a href="{{ back_url }}" title="Parent directory">..</a>/</td>
             </tr>
         {% endif %}
-        {% for type, name, path, url, size in dir_entries %}
+        {% for entry in dir_entries %}
             <tr>
-                <td>
-                    <a class="tree-icon icon-{{- type if type != 'symlink' else 'blob' -}}"
-                       href="{{ url }}">
-                    {% if type == 'symlink' %}
-                        {{ name }} -> {{  path }}
-                    {% else %}
-                        {{ name }}
-                    {% endif %}
-                    </a>
-                </td>
-                <td>
-                    <a tabindex="-1" class="size" href="{{ url }}">
-                    {% if size is not none %}
-                        {{ size }} bytes
-                    {% endif %}
-                    </a>
+                <td class="mode">{{ entry.mode }}</td>
+                <td class="size">{{ entry.size }}</td>
+                <td class="name {{ entry.kind }}">
+                {%- if entry.url is none -%}
+                    {{ entry.name }}/ <span>(submodule)</span>
+                {%- else -%}
+                    <a href="{{ entry.url }}">{{ entry.name }}</a>
+                    {%- if entry.kind == 'directory' -%}
+                        /
+                    {%- elif entry.kind == 'executable' -%}
+                        *
+                    {%- elif entry.kind == 'symlink' %} -> {{ entry.target -}}
+                    {%- endif -%}
+                {%- endif -%}
                 </td>
             </tr>
         {% endfor %}
         </tbody>
     </table>
+    <p class="muted">{{ dir_counts }}</p>
 </div>
 
 {% endblock %}

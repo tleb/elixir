@@ -17,6 +17,7 @@
 #  along with Elixir.  If not, see <http://www.gnu.org/licenses/>.
 
 import datetime
+import math
 import os
 from collections import namedtuple
 from collections.abc import Callable
@@ -558,13 +559,36 @@ def generate_source(q: Query, project: str, version: str, path: str) -> str:
     return format_code(fname, code, get_links(filter_ctx, PROJECTS[project], code))
 
 
-# Represents a file entry in git tree
-# type : either tree (directory), blob (file) or symlink
-# name: filename of the file
-# path: path of the file, path to the target in case of symlinks
-# url: absolute URL of the file
-# size: int, file size in bytes, None for directories and symlinks
-DirectoryEntry = namedtuple("DirectoryEntry", "type, name, path, url, size")
+# Modes of Git, as shown by ls
+MODES = {
+    "040000": "drwxr-xr-x",
+    "160000": "drwxr-xr-x",  # submodule
+    "120000": "lrwxrwxrwx",
+    "100755": "-rwxr-xr-x",
+}
+
+IMAGE_EXTENSIONS = (".bmp", ".gif", ".ico", ".jpeg", ".jpg", ".pbm", ".png", ".ppm", ".svg")
+
+
+# Like ls -h: two significant digits, rounded up
+def format_size(size: int) -> str:
+    unit = ""
+    for next_unit in "KMG":
+        if math.ceil(size) < 1024:
+            break
+        size /= 1024
+        unit = next_unit
+    if unit and size <= 9.9:
+        return f"{math.ceil(size * 10) / 10}{unit}"
+    return f"{math.ceil(size)}{unit}"
+
+
+# Represents a line of ls -lh
+# kind: directory, submodule, symlink, executable, image or file
+# mode, size: as shown by ls
+# url: absolute URL of the file, None for submodules
+# target: contents of a symlink, None for others
+DirectoryEntry = namedtuple("DirectoryEntry", "kind, mode, size, name, url, target")
 
 
 # Returns a list of DirectoryEntry objects with information about files in a directory
@@ -577,29 +601,39 @@ def get_directory_entries(q: Query, base_url, version: str, path: str) -> list[D
     for type, name, size, perm in q.get_dir_contents(version, path):
         file_path = f"{path}/{name}"
         url = f"{base_url}{quote_path(file_path)}"
+        target = None
 
         if type == "tree":
-            dir_entries.append(DirectoryEntry("tree", name, file_path, url, None))
-        elif type == "blob":
-            # 120000 permission means it's a symlink
-            if perm == "120000":
-                dir_path = path if path.endswith("/") else path + "/"
-                link_contents = decode(q.get_file_raw(version, file_path))
-                link_target_path = os.path.abspath(dir_path + link_contents)
+            kind = "directory"
+        elif type == "commit":
+            kind, url = "submodule", None
+        elif perm == "120000":
+            kind = "symlink"
+            target = decode(q.get_file_raw(version, file_path))
+            url = f"{base_url}{quote_path(os.path.abspath(f'{path}/{target}'))}"
+        elif perm == "100755":
+            kind = "executable"
+        elif name.lower().endswith(IMAGE_EXTENSIONS):
+            kind = "image"
+        else:
+            kind = "file"
 
-                dir_entries.append(
-                    DirectoryEntry(
-                        "symlink",
-                        name,
-                        link_target_path,
-                        f"{base_url}{quote_path(link_target_path)}",
-                        size,
-                    )
-                )
-            else:
-                dir_entries.append(DirectoryEntry("blob", name, file_path, url, size))
+        size = format_size(int(size)) if type == "blob" else "-"
+        mode = MODES.get(perm, "-rw-r--r--")
+        dir_entries.append(DirectoryEntry(kind, mode, size, name, url, target))
 
     return dir_entries
+
+
+# Returns the last line of a directory page, ex: "1 directory, 20 files"
+def count_directory_entries(entries: list[DirectoryEntry]) -> str:
+    kinds = [entry.kind for entry in entries]
+    directories, submodules = kinds.count("directory"), kinds.count("submodule")
+    counts = [(directories, "directory", "directories")]
+    if submodules:
+        counts.append((submodules, "submodule", "submodules"))
+    counts.append((len(kinds) - directories - submodules, "file", "files"))
+    return ", ".join(f"{n} {one if n == 1 else many}" for n, one, many in counts)
 
 
 # Generates response (status code and optionally HTML) of the `source` route
@@ -625,8 +659,10 @@ def generate_source_page(
         if back_path == "/":
             back_path = ""
 
+        dir_entries = get_directory_entries(q, source_base_url, version, path)
         template_ctx = {
-            "dir_entries": get_directory_entries(q, source_base_url, version, path),
+            "dir_entries": dir_entries,
+            "dir_counts": count_directory_entries(dir_entries),
             "back_url": f"{source_base_url}{quote_path(back_path)}" if path != "" else None,
         }
         template = ctx.jinja_env.get_template("tree.html")

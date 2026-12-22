@@ -64,6 +64,29 @@ pre {
   white-space: pre-wrap;
 }
 
+.muted {
+  color: var(--muted);
+}
+
+/* A command that would show the same thing */
+.command {
+  font-family: var(--mono);
+  overflow-wrap: anywhere;
+}
+.command::before {
+  content: '$ ';
+  color: #8f5902;
+  font-weight: 700;
+}
+
+.screenreader {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
 .no-js .visible-if-js,
 .hide {
   display: none !important;
@@ -430,39 +453,65 @@ details:not([open]) > :not(summary) {
 /* === Directories ========================================================== */
 
 .lxrtree {
-  padding: 1em 0;
+  padding: 0.6rem 1.5rem;
+  font-family: var(--mono);
 }
 .lxrtree table {
   width: 100%;
   border-collapse: collapse;
 }
-.lxrtree td {
-  padding: 0;
+.lxrtree tr {
+  position: relative;
 }
-.lxrtree td:first-child {
-  width: 1%;
-}
-.lxrtree td a {
-  display: block;
-  padding: 0.15em 1.5em;
-  color: var(--text);
-  white-space: nowrap;
-}
-.lxrtree tr:hover {
+.lxrtree tbody tr:hover {
   background: var(--light);
 }
-.tree-icon:before {
-  display: inline-block;
-  width: 1.5em;
+.lxrtree td {
+  padding: 0.15rem 1.2rem 0.15rem 0;
+  white-space: nowrap;
 }
-.tree-icon.icon-tree:before {
-  color: var(--orange);
+.lxrtree .mode,
+.lxrtree .name {
+  color: var(--muted);
 }
-.tree-icon.icon-blob:before {
-  color: #a0a7ce;
-}
-.size {
+.lxrtree .size {
+  min-width: 5rem;
   text-align: right;
+}
+.lxrtree .name {
+  width: 100%;
+}
+.lxrtree .name a {
+  color: var(--text);
+}
+/* The whole row is a link */
+.lxrtree .name a::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.lxrtree .directory a {
+  color: #2f43b5;
+  font-weight: 700;
+}
+.lxrtree .executable a {
+  color: #1c7a1c;
+  font-weight: 700;
+}
+.lxrtree .symlink a {
+  color: #00707a;
+}
+.lxrtree .image a {
+  color: #a02a8f;
+}
+
+@media (max-width: 748px) {
+  .lxrtree {
+    padding: 0.6rem 1rem;
+  }
+  .lxrtree .mode {
+    display: none;
+  }
 }
 
 
@@ -755,12 +804,6 @@ span[id^='codeline-'].line-highlight {
   -moz-osx-font-smoothing: grayscale;
 }
 
-.icon-blob:before {
-  content: "\62";
-}
-.icon-tree:before {
-  content: "\64";
-}
 .icon-search:before {
   content: "\6d";
 }

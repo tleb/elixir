@@ -27,7 +27,7 @@ import history
 import pytest
 from falcon import testing
 
-from elixir import repo
+from elixir import repo, web
 from elixir.web import get_application
 
 # Defined in a newer version, when the file that has it was already indexed: it
@@ -138,25 +138,62 @@ def test_files(pages, tree):
 def test_directories(pages, tree):
     directories = [key for key, content in tree.items() if content is None]
     for tag, directory in directories + [(tag, "") for tag in history.TAGS]:
-        expected = []
+        expected = [("directory", source_url(tag, posixpath.dirname(directory)), "../")]
+        if not directory:
+            expected = []
         for (other_tag, path), content in tree.items():
             if other_tag != tag or posixpath.dirname(path) != directory:
                 continue
             name = posixpath.basename(path)
             if isinstance(content, history.Symlink):
-                expected.append(("blob", source_url(tag, content), f"{name} -> /{content}"))
+                target = posixpath.relpath(content, directory or ".")
+                expected.append(("symlink", source_url(tag, content), f"{name} -> {target}"))
+            elif content is None:
+                expected.append(("directory", source_url(tag, path), name + "/"))
             else:
-                icon = "tree" if content is None else "blob"
-                expected.append((icon, source_url(tag, path), name))
+                expected.append(("file", source_url(tag, path), name))
 
         page = pages[source_url(tag, directory).rstrip("/")]
-        entries = re.findall(
-            r'<a class="tree-icon icon-(tree|blob)"\s+href="(.*?)">\s*(.*?)\s*</a>', page.text
-        )
         entries = [
-            (icon, url, " ".join(html.unescape(text).split())) for icon, url, text in entries
+            (kind, re.search('href="(.*?)"', cell)[1], html.unescape(re.sub("<.*?>", "", cell)))
+            for kind, cell in re.findall(r'<td class="name (\w+)">(.*?)</td>', page.text)
+            if kind != "submodule"
         ]
+        expected = [(kind, url.rstrip("/"), text) for kind, url, text in expected]
         assert sorted(entries) == sorted(expected), (tag, directory)
+        assert f"ls -lh {directory or '.'}/<" in page.text
+
+
+def test_directory_entries():
+    class FakeQuery:
+        def get_dir_contents(self, version, path):
+            return [
+                ["tree", "lib", "-", "040000"],
+                ["commit", "ext", "-", "160000"],
+                ["blob", "logo.PNG", "43792", "100644"],
+                ["blob", "run", "1421", "100755"],
+                ["blob", "to", "8", "120000"],
+            ]
+
+        def get_file_raw(self, version, path):
+            return b"../a b"
+
+    entries = web.get_directory_entries(FakeQuery(), "/p/v1/source", "v1", "/dir")
+    assert entries == [
+        ("directory", "drwxr-xr-x", "-", "lib", "/p/v1/source/dir/lib", None),
+        ("submodule", "drwxr-xr-x", "-", "ext", None, None),
+        ("image", "-rw-r--r--", "43K", "logo.PNG", "/p/v1/source/dir/logo.PNG", None),
+        ("executable", "-rwxr-xr-x", "1.4K", "run", "/p/v1/source/dir/run", None),
+        ("symlink", "lrwxrwxrwx", "8", "to", "/p/v1/source/a%20b", "../a b"),
+    ]
+    assert web.count_directory_entries(entries) == "1 directory, 1 submodule, 3 files"
+
+
+def test_format_size():
+    # From ls -lh
+    sizes = {0: "0", 1023: "1023", 1024: "1.0K", 10137: "9.9K", 10138: "10K"}
+    sizes |= {1047552: "1023K", 1047553: "1.0M", 1048577: "1.1M"}
+    assert {size: web.format_size(size) for size in sizes} == sizes
 
 
 def test_lines_of_identifiers(pages, tree):
