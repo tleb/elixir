@@ -105,6 +105,18 @@ body {
   color: var(--text);
   font-family: 'Ubuntu', sans-serif;
 }
+.layout {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+  position: relative;
+}
+.content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
 main {
   flex: 1;
   min-height: 0;
@@ -176,7 +188,7 @@ main:focus {
   flex: 1 1 0;
   align-self: stretch;
   margin: -0.4rem 0;
-  background: url('/static/img/2penguins.svg') no-repeat right 3px / 130px;
+  background: url('/static/img/2penguins.svg') no-repeat left 3px / 130px;
 }
 .message-banner {
   order: 1;
@@ -291,13 +303,15 @@ details:not([open]) > :not(summary) {
 }
 
 /* Black lists of links, those with .tree have the lines of a tree */
-.menu-panel ul {
+.menu-panel ul,
+.sidebar ul {
   list-style: none;
   margin: 0;
   padding: 0;
 }
 .menu-panel a,
-.menu-panel summary {
+.menu-panel summary,
+.sidebar li a {
   display: block;
   padding: 0.25rem 0.5rem;
   border-radius: 3px;
@@ -309,14 +323,20 @@ details:not([open]) > :not(summary) {
   color: var(--dark-muted);
 }
 .menu-panel a:hover,
-.menu-panel summary:hover {
+.menu-panel summary:hover,
+.sidebar li a:hover {
   background: var(--dark-hover);
   color: #fff;
   text-decoration: none;
 }
 .menu-panel .active > a,
-.menu-panel a[aria-current] {
+.menu-panel a[aria-current],
+.sidebar li a[aria-current] {
   background: var(--dark-active);
+  color: #fff;
+}
+.menu-panel .active > a,
+.menu-panel a[aria-current] {
   font-weight: 700;
 }
 .tree li {
@@ -422,6 +442,130 @@ details:not([open]) > :not(summary) {
   cursor: pointer;
 }
 .search button:hover {
+  background: var(--dark-blue);
+}
+
+
+/* === Sidebar and toolbar ================================================== */
+
+.sidebar {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  width: clamp(240px, 23vw, 320px);
+  padding: 0.6rem 0.5rem 0;
+  background: var(--dark);
+  color: #fff;
+  scrollbar-color: #666 #1b1b1b;
+}
+.hide-sidebar .sidebar {
+  display: none;
+}
+.sidebar nav {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: 1rem;
+}
+.sidebar-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 0.4rem 0.6rem;
+}
+.sidebar h2,
+.sidebar h3 {
+  margin: 0;
+  color: #fff;
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+.sidebar h3 {
+  padding: 0.6rem 0.4rem 0.2rem;
+  color: var(--orange);
+  font-size: 0.8rem;
+}
+.sidebar h2 span,
+.sidebar h3 span {
+  color: var(--dark-muted);
+  font-weight: 400;
+}
+.sidebar li a {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #dcdde3;
+  font-family: var(--mono);
+  font-size: 0.85rem;
+}
+.close-sidebar {
+  display: none;
+  border: 0 none;
+  background: transparent;
+  color: #fff;
+  font-size: 1.2rem;
+  cursor: pointer;
+}
+
+.symbols li {
+  height: 1.5rem;
+}
+.symbols li a {
+  line-height: 1rem;
+}
+/* Files can have thousands of symbols, see .code-block */
+.symbols section {
+  content-visibility: auto;
+  contain-intrinsic-height: calc(var(--entries) * 1.5rem + 1.8rem);
+}
+
+.toolbar {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.6rem;
+  min-height: 48px;
+  padding: 0.4rem 0.9rem;
+  border-bottom: 1px solid var(--border);
+}
+.button {
+  display: inline-flex;
+  align-items: center;
+  height: 34px;
+  padding: 0 0.75rem;
+  border: 1px solid #8c8f9e;
+  border-radius: 4px;
+  background: #fff;
+  color: var(--text);
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+.button:hover {
+  background: var(--light);
+  text-decoration: none;
+}
+.open-sidebar {
+  padding: 0 0.55rem;
+}
+.open-sidebar::before {
+  font-size: 1.1rem;
+}
+.file-size {
+  margin-right: auto;
+  color: var(--muted);
+}
+.selection:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.copy-link {
+  border-color: var(--link);
+  background: var(--link);
+  color: #fff;
+}
+.copy-link:hover {
   background: var(--dark-blue);
 }
 
@@ -626,12 +770,9 @@ span[id^='codeline-'].line-highlight {
   scroll-margin: 15vh;
 }
 .linenos a.line-highlight,
-.linenos a:target {
+.no-js .linenos a:target {
   color: #444;
   background: #ccc;
-}
-.linenos a:target {
-  pointer-events: none;
 }
 .linenos a:focus,
 .linenos a:hover {
@@ -804,6 +945,9 @@ span[id^='codeline-'].line-highlight {
   -moz-osx-font-smoothing: grayscale;
 }
 
+.icon-cross:before {
+  content: "\6c";
+}
 .icon-search:before {
   content: "\6d";
 }
@@ -893,6 +1037,24 @@ span[id^='codeline-'].line-highlight {
   }
   .nav-links {
     width: 100%;
+  }
+  /* The sidebar is above the page, and closed when a page opens */
+  .sidebar {
+    display: none;
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+    width: auto;
+  }
+  .sidebar:target,
+  .show-sidebar .sidebar {
+    display: flex;
+  }
+  .js .close-sidebar {
+    display: block;
+  }
+  .sidebar li a {
+    font-size: 1rem;
   }
 }
 

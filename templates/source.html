@@ -8,15 +8,51 @@
     Elixir Cross Referencer - source code of {{ current_project|capitalize }} {{ current_tag -}} {{- '' if path|length <= 1 else ': ' + path[1:] }}
 {%- endblock %}
 
+{% block sidebar %}
+{% if symbol_groups %}
+<aside class="sidebar" id="sidebar" aria-label="Symbols of this file">
+    <div class="sidebar-title">
+        <h2>Symbols <span>{{ symbol_count }}</span></h2>
+        <button type="button" class="close-sidebar icon-cross" title="Close the sidebar"></button>
+    </div>
+    <div class="filter visible-if-js">
+        <input type="text" placeholder="Filter symbols" aria-label="Filter symbols">
+        <span class="icon-filter"></span>
+    </div>
+    <nav class="symbols" aria-label="Symbols">
+    {% for title, symbols in symbol_groups %}
+        <section style="--entries: {{ symbols|length }}">
+            <h3>{{ title }} <span>{{ symbols|length }}</span></h3>
+            <ul class="tree">
+            {% for symbol in symbols %}
+                <li><a href="#L{{ symbol.line }}" title="{{ symbol.name }}, line {{ symbol.line }}">{{ symbol.name }}</a></li>
+            {% endfor %}
+            </ul>
+        </section>
+    {% endfor %}
+    </nav>
+</aside>
+{% endif %}
+{% endblock %}
+
+{% block toolbar %}
+<div class="toolbar">
+    {% if symbol_groups %}
+    <a class="button open-sidebar icon-menu" href="#sidebar" title="Symbols of this file"></a>
+    {% endif %}
+    <span class="file-size">{{ file_size }}</span>
+    <span class="selection" hidden>
+        <strong></strong>
+        <button type="button" class="button copy-link">Copy link</button>
+        <button type="button" class="button clear-selection">Clear</button>
+    </span>
+    <a class="button" href="?text" rel="nofollow">Raw</a>
+    <a class="button" href="?raw" rel="nofollow">Download</a>
+</div>
+{% endblock %}
+
 {% block main %}
 <div class="lxrcode">
     {{ code|safe }}
 </div>
 {% endblock %}
-
-{% block footer %}
-<span id="file-download-link">
-    <a href="?raw">Download file</a>
-</span>
-{% endblock %}
-

@@ -49,7 +49,8 @@ def render(monkeypatch):
         if isinstance(data, str):
             data = data.encode()
         monkeypatch.setattr(repo, "get_file", lambda *args: data)
-        return generate_source(FakeQuery(), project, "v1", path)
+        q = FakeQuery()
+        return generate_source(q, project, "v1", path, *q.get_file_with_idents("v1", path))
 
     return _render
 

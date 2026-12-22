@@ -135,6 +135,31 @@ def test_files(pages, tree):
     assert found <= {source_url(tag, path) for tag, path in tree}
 
 
+def test_symbols(pages):
+    page = pages["/linux/v6.0/source/drivers/led.c"].text
+    sidebar = page.split('<nav class="symbols"')[1].split("</nav>")[0]
+    symbols = {}
+    for group in sidebar.split("<h3>")[1:]:
+        symbols[group.split(" <")[0]] = re.findall(r'<a href="#L(\d+)".*?>(.*?)</a>', group)
+    assert symbols == {"Functions": [("7", "led_init")], "Variables": [("12", "led_match")]}
+
+    # No sidebar without symbols
+    assert "open-sidebar" in page
+    assert "open-sidebar" not in pages["/linux/v6.0/source/empty.c"].text
+
+
+def test_raw(client):
+    text = client.simulate_get("/linux/v6.0/source/drivers/led.h?text")
+    download = client.simulate_get("/linux/v6.0/source/drivers/led.h?raw")
+    assert text.content == download.content == b"struct led {\n\tint on;\n};\n"
+    assert text.headers["content-type"] == "text/plain; charset=utf-8"
+    assert "content-disposition" not in text.headers
+    assert "content-disposition" in download.headers
+    for page in (text, download):
+        assert page.headers["content-security-policy"].startswith("sandbox")
+    assert client.simulate_get("/linux/v6.0/source/none?text").status_code == 404
+
+
 def test_directories(pages, tree):
     directories = [key for key, content in tree.items() if content is None]
     for tag, directory in directories + [(tag, "") for tag in history.TAGS]:

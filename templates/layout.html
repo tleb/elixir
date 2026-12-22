@@ -15,7 +15,7 @@
             Elixir Cross Referencer - Explore source code in your browser - Particularly useful for the Linux kernel and other low-level projects in C/C++ (bootloaders, C libraries...)
             {%- endblock %}">
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <link rel="stylesheet" href="/static/style.css?v=20">
+        <link rel="stylesheet" href="/static/style.css?v=21">
 
         <link rel="preload" href="/static/img/2penguins.svg" as="image" />
 
@@ -29,29 +29,39 @@
         <script>
             document.documentElement.classList.remove('no-js');
             document.documentElement.classList.add('js');
+            // Here rather than in script.js, for the sidebar not to flash
+            if (localStorage.getItem('sidebar') === 'hidden') {
+                document.documentElement.classList.add('hide-sidebar');
+            }
         </script>
     </head>
     <body>
         {% include 'header.html' %}
         {% include 'topbar.html' %}
-        <main>
-            {% block main %}
+        <div class="layout">
+            {% block sidebar %}
             {% endblock %}
-            <div id="loading-popup">Loading...</div>
-            <div id="reference-popup"></div>
-        </main>
+            <div class="content">
+                {% block toolbar %}
+                {% endblock %}
+                <main>
+                    {% block main %}
+                    {% endblock %}
+                    <div id="loading-popup">Loading...</div>
+                    <div id="reference-popup"></div>
+                </main>
+            </div>
+        </div>
         <footer class="footer">
             <a target="_blank" class="icon-twitter" title="Twitter" href="http://twitter.com/bootlincom"></a>
             <a target="_blank" class="icon-mastodon" title="Mastodon" href="https://fosstodon.org/@bootlin"></a>
             <a target="_blank" class="icon-linkedin" title="LinkedIn" href="https://www.linkedin.com/company/bootlin/"></a>
             <a target="_blank" class="icon-github" title="GitHub" href="https://github.com/bootlin"></a>
-            {% block footer %}
-            {% endblock %}
             <span class="poweredby">Powered by
                 <a target="_blank" href="{{ elixir_repo_url }}">Elixir {{ elixir_version_string }}</a>
             </span>
         </footer>
-        <script src="/static/script.js?v=19"></script>
+        <script src="/static/script.js?v=20"></script>
         <script src="/static/dynamic-references.js?v=7"></script>
         <script src="/static/autocomplete.js" project="{{ current_project }}"></script>
     </body>

@@ -133,17 +133,18 @@ function setupLineRangeHandlers() {
 
   let rangeStartLine, rangeEndLine;
 
+  const showSelection = setupSelection(() => {
+    clearRangeHighlight();
+    rangeStartLine = rangeEndLine = undefined;
+  });
+
   const parseFromHash = () => {
-    const highlightedRange = parseLineRangeAnchor(window.location.hash);
-    // Set range start/end to elements from hash
-    if (highlightedRange !== undefined) {
-      rangeStartLine = highlightedRange[0];
-      rangeEndLine = highlightedRange[1];
+    [rangeStartLine, rangeEndLine] = parseLineRangeAnchor(window.location.hash) || [];
+    if (rangeStartLine !== undefined) {
       highlightFromTo(rangeStartLine, rangeEndLine);
       document.getElementById(`L${rangeStartLine}`).scrollIntoView();
-    } else if (location.hash !== "" && location.hash[1] === "L") {
-      rangeStartLine = parseLineId(location.hash.substring(1));
     }
+    showSelection(rangeStartLine, rangeEndLine);
   }
 
   window.addEventListener("hashchange", _ => {
@@ -211,6 +212,130 @@ function setupLineRangeHandlers() {
       window.location.hash = `L${rangeStartLine}-L${rangeEndLine}`;
     }
   });
+}
+
+// Sets up the part of the toolbar that is about the selected lines
+// clear: called to unselect them
+// Returns the function that shows the selection
+function setupSelection(clear) {
+  const selection = document.querySelector('.selection');
+  const copy = selection.querySelector('.copy-link');
+
+  copy.hidden = !navigator.clipboard;  // only with HTTPS
+  copy.addEventListener('click', async _ => {
+    await navigator.clipboard.writeText(location.href);
+    copy.textContent = 'Copied';
+  });
+  selection.querySelector('.clear-selection').addEventListener('click', _ => {
+    clear();
+    selection.hidden = true;
+    history.replaceState(null, '', location.pathname + location.search);
+  });
+
+  return (first, last) => {
+    selection.hidden = first === undefined;
+    selection.querySelector('strong').textContent =
+      last === undefined || first === last ? `Line ${first}` : `Lines ${first}-${last}`;
+    copy.textContent = 'Copy link';
+  };
+}
+
+/* Sidebar */
+
+function setupSidebar() {
+  const sidebar = document.querySelector('.sidebar');
+  if (sidebar === null) {
+    return;
+  }
+  const root = document.documentElement.classList;
+  const aboveThePage = window.matchMedia('(max-width: 1000px)');
+  const close = () => root.remove('show-sidebar');
+
+  document.querySelector('.open-sidebar').addEventListener('click', e => {
+    e.preventDefault();
+    if (aboveThePage.matches) {
+      root.add('show-sidebar');
+    } else {
+      const hidden = root.toggle('hide-sidebar');
+      localStorage.setItem('sidebar', hidden ? 'hidden' : 'shown');
+    }
+  });
+  sidebar.querySelector('.close-sidebar').addEventListener('click', close);
+  sidebar.addEventListener('click', e => {
+    if (e.target.matches('li a')) {
+      close();
+    }
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      close();
+    }
+  });
+}
+
+function setupSymbolsFilter() {
+  const input = document.querySelector('.sidebar .filter input');
+  const sections = Array.from(document.querySelectorAll('.symbols section'));
+
+  input?.addEventListener('input', _ => {
+    const filter = input.value.trim().toLowerCase();
+    for (const section of sections) {
+      let shown = 0;
+      for (const item of section.querySelectorAll('li')) {
+        item.hidden = !item.textContent.toLowerCase().includes(filter);
+        shown += !item.hidden;
+      }
+      section.hidden = shown === 0;
+      section.style.setProperty('--entries', shown);
+    }
+  });
+}
+
+// Highlights the symbol that is at the top of the page, where links to lines
+// scroll to. All lines have the same height: nothing is measured, that would
+// need the layout of the blocks that are off-screen.
+function setupCurrentSymbol() {
+  const main = document.querySelector('main');
+  const links = Array.from(document.querySelectorAll('.symbols a'))
+    .map(link => [parseInt(link.hash.substring(2)), link])
+    .sort((a, b) => a[0] - b[0]);
+  if (links.length === 0) {
+    return;
+  }
+  let current = null;
+  let scheduled = false;
+
+  const update = () => {
+    scheduled = false;
+    const fontSize = parseFloat(getComputedStyle(main.querySelector('.highlight')).fontSize);
+    const top = main.scrollTop + window.innerHeight * 0.15 + 2 - fontSize;
+    const line = Math.floor(top / (fontSize * 1.2)) + 1;
+
+    let start = 0, end = links.length;
+    while (start < end) {
+      const middle = (start + end) >> 1;
+      if (links[middle][0] <= line) {
+        start = middle + 1;
+      } else {
+        end = middle;
+      }
+    }
+    const link = start > 0 ? links[start - 1][1] : null;
+    if (link !== current) {
+      current?.removeAttribute('aria-current');
+      link?.setAttribute('aria-current', 'true');
+      link?.scrollIntoView({block: 'nearest'});
+      current = link;
+    }
+  };
+
+  main.addEventListener('scroll', _ => {
+    if (!scheduled) {
+      scheduled = true;
+      requestAnimationFrame(update);
+    }
+  });
+  update();
 }
 
 /* Scrolling */
@@ -290,6 +415,9 @@ document.addEventListener('DOMContentLoaded', _ => {
   setupVersionsFilter();
   setupHeader();
 
+  setupSidebar();
+  setupSymbolsFilter();
   setupLineRangeHandlers();
+  setupCurrentSymbol();
   setupKeyboardScrolling();
 });

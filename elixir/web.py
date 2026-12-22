@@ -33,7 +33,7 @@ from .autocomplete import AutocompleteResource
 from .families import FAMILIES, get_file_family, valid_family
 from .filters import FilterContext, Link, get_links
 from .projects import PROJECTS
-from .query import Query, open_queries
+from .query import MAX_FILE_SYMBOLS, FileSymbol, IdentToken, Query, open_queries
 from .repo import decode
 from .web_utils import (
     CURRENT_DIR,
@@ -265,7 +265,9 @@ class SourceResource:
 
         raw_param = req.get_param("raw")
         if raw_param is not None and raw_param.strip() != "0":
-            generate_raw_source(resp, query, project, version, path)
+            generate_raw_source(resp, query, project, version, path, download=True)
+        elif req.get_param("text") is not None:
+            generate_raw_source(resp, query, project, version, path, download=False)
         else:
             resp.content_type = falcon.MEDIA_HTML
             resp.status, resp.text = generate_source_page(
@@ -461,7 +463,8 @@ def get_layout_template_context(
 
 
 # Generate raw source response
-def generate_raw_source(resp, query, project, version, path):
+# download: whether browsers should save the file or show it as text
+def generate_raw_source(resp, query, project, version, path, download):
     type = query.get_file_type(version, path)
     if type != "blob":
         raise ElixirProjectError(
@@ -473,9 +476,13 @@ def generate_raw_source(resp, query, project, version, path):
             version=version,
         )
     else:
-        resp.content_type = "application/octet-stream"
         resp.data = query.get_file_raw(version, path)
-        resp.downloadable_as = path.split("/")[-1]
+        if download:
+            resp.content_type = "application/octet-stream"
+            resp.downloadable_as = path.split("/")[-1]
+        else:
+            resp.content_type = "text/plain; charset=utf-8"
+            resp.set_header("X-Content-Type-Options", "nosniff")
         # Cache for 24 hours
         resp.cache_control = ("max-age=86400",)
         # Sandbox result just in case
@@ -534,9 +541,10 @@ def format_code(filename: str, code: str, links: list[Link]) -> str:
 # project: name of the requested project
 # version: requested version of the project
 # path: path to the file in the repository
-def generate_source(q: Query, project: str, version: str, path: str) -> str:
-    code, idents = q.get_file_with_idents(version, path)
-
+# code, idents: see Query.get_file_with_idents()
+def generate_source(
+    q: Query, project: str, version: str, path: str, code: str, idents: list[IdentToken]
+) -> str:
     _, fname = os.path.split(path)
     family = get_file_family(path)
 
@@ -557,6 +565,36 @@ def generate_source(q: Query, project: str, version: str, path: str) -> str:
     )
 
     return format_code(fname, code, get_links(filter_ctx, PROJECTS[project], code))
+
+
+# Groups of symbols in the sidebar of source pages, with the types that they have
+SYMBOL_GROUPS = {
+    "Functions": ("function", "prototype"),
+    "Types": ("struct", "union", "enum", "typedef"),
+    "Variables": ("variable", "externvar"),
+    "Macros": ("macro", "define"),
+    "Enumerators": ("enumerator",),
+    "Configuration": ("config",),
+    "Labels": ("label",),
+}
+
+
+# Returns the groups that are not empty, as (title, symbols)
+def group_symbols(symbols: list[FileSymbol]) -> list[tuple[str, list[FileSymbol]]]:
+    groups = [
+        (title, [symbol for symbol in symbols if symbol.type in types])
+        for title, types in SYMBOL_GROUPS.items()
+    ]
+    return [group for group in groups if group[1]]
+
+
+# Returns the size of a file, ex: "360 lines, 9.6 KiB"
+def describe_size(code: str) -> str:
+    lines = len(code.rstrip("\n").split("\n")) if code else 0
+    size = len(code.encode(errors="replace"))
+    text = format_size(size)
+    text = f"{text} bytes" if size < 1024 else f"{text[:-1]} {text[-1]}iB"
+    return f"{lines:,} {'line' if lines == 1 else 'lines'}, {text}"
 
 
 # Modes of Git, as shown by ls
@@ -667,8 +705,13 @@ def generate_source_page(
         }
         template = ctx.jinja_env.get_template("tree.html")
     elif type == "blob":
+        code, idents = q.get_file_with_idents(version, path)
+        symbols = q.get_file_symbols(version, path)
         template_ctx = {
-            "code": generate_source(q, project, version, path),
+            "code": generate_source(q, project, version, path, code, idents),
+            "file_size": describe_size(code),
+            "symbol_groups": group_symbols(symbols),
+            "symbol_count": f"{len(symbols):,}" + "+" * (len(symbols) == MAX_FILE_SYMBOLS),
             "path": path,
         }
         template = ctx.jinja_env.get_template("source.html")

@@ -57,6 +57,16 @@ class SymbolInstance(NamedTuple):
         return f"Symbol in path: {self.path}, line: {lines}{type_repr}"
 
 
+MAX_FILE_SYMBOLS = 5000
+
+
+# A definition in a file
+class FileSymbol(NamedTuple):
+    name: str
+    type: str
+    line: int
+
+
 # Opens the projects of root that have a database, ex: "/srv/elixir-data/".
 # New databases are only used after a restart.
 def open_queries(root):
@@ -178,6 +188,40 @@ class Query:
         ]
         linked = self._linked_words(family, {ident.name for ident in idents})
         return text, [ident for ident in idents if ident.name in linked]
+
+    # Returns the definitions of a file, sorted by line. Struct members and the
+    # labels of C functions are left out: they are too many to be useful.
+    # Generated headers can have 200,000 macros: stops after MAX_FILE_SYMBOLS.
+    def get_file_symbols(self, version, path):
+        row = self._execute(
+            "SELECT blobid FROM version_objects WHERE versionid = ? AND filepath = ?",
+            [self._versionid(version), path[1:]],
+        ).fetchone()
+        if row is None:
+            return []
+        # In one step, DuckDB would filter on deftype instead of using the index
+        rows = self._execute(
+            """
+            WITH d AS MATERIALIZED (
+                SELECT identid, deftype, defline, family FROM defs WHERE blobid = ?)
+            SELECT DISTINCT identid, deftype, defline FROM d
+            WHERE list_contains(?::VARCHAR[], deftype) AND deftype <> 'member'
+              AND NOT (deftype = 'label' AND family = 'C')
+            ORDER BY defline, identid LIMIT ?""",
+            [row[0], list(data.VALID_DEFTYPES), MAX_FILE_SYMBOLS],
+        ).fetchall()
+        if not rows:
+            return []
+        identids = sorted({identid for identid, _, _ in rows})
+        names = dict(
+            self._execute(
+                "SELECT identid, name FROM idents WHERE identid IN ("
+                + _placeholders(identids)
+                + ")",
+                identids,
+            ).fetchall()
+        )
+        return [FileSymbol(names[identid], type, line) for identid, type, line in rows]
 
     # Returns the contents (trees or blobs) of the specified directory
     # as (type, name, size, permissions) lists
