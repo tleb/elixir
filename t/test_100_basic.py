@@ -94,18 +94,22 @@ def test_duckdb_comps_and_docs_content(testenv):
     assert rows == [("i2c-core-acpi.c", 45, "C")]
 
     rows = conn.execute("""
-        SELECT r.refline, r.family FROM refs r
+        SELECT r.reflines, r.family FROM refs r
         JOIN idents i USING (identid) JOIN files USING (blobid)
-        WHERE i.name = 'memset' AND filename = 'i2c-core-acpi.c'
-        ORDER BY r.refline""").fetchall()
-    assert rows == [(121, "C"), (185, "C"), (344, "C"), (473, "C")]
+        WHERE i.name = 'memset' AND filename = 'i2c-core-acpi.c'""").fetchall()
+    assert rows == [([121, 185, 344, 473], "C")]
 
     rows = conn.execute("""
-        SELECT r.refline FROM refs r
+        SELECT r.reflines FROM refs r
         JOIN idents i USING (identid) JOIN files USING (blobid)
-        WHERE i.name = 'gpio4' AND filename = 'omap2420-n8x0-common.dtsi'
-        ORDER BY r.refline""").fetchall()
-    assert rows == [(25,), (121,)]
+        WHERE i.name = 'gpio4' AND filename = 'omap2420-n8x0-common.dtsi'""").fetchall()
+    assert rows == [([25, 121],)]
+
+    # A line that has a name twice is there once
+    rows = conn.execute("""
+        SELECT count(*) FROM refs
+        WHERE len(reflines) <> len(list_distinct(reflines))""").fetchall()
+    assert rows == [(0,)]
 
     fams = conn.execute("""
         SELECT def_fams, macro_fams FROM idents WHERE name = 'i2c_dev'""").fetchone()

@@ -49,7 +49,7 @@ def test_invariants(tmp_path):
     insert(conn, "idents", [(0, "used", None, None, False, False)])
     insert(conn, "version_objects", [(0, 0, "a.c")])
     insert(conn, "defs", [(0, 0, 1, "function", "C")])
-    insert(conn, "refs", [(0, 0, 2, "C")])
+    insert(conn, "refs", [(0, 0, [2], "C")])
     insert(conn, "docs", [(0, 0, 3, "C")])
     assert data.check_invariants(conn) == []
     conn = compact(conn, db)
@@ -61,7 +61,7 @@ def test_invariants(tmp_path):
     insert(conn, "version_objects", [(9, 0, "a.c"), (0, 9, "a.c")])
     insert(conn, "defs", [(4, 0, 1, "compatible", "C"), (9, 0, 1, "function", "C")])
     insert(conn, "defs", [(0, 9, 1, "function", "C")] * 2)
-    insert(conn, "refs", [(4, 0, 1, "C"), (8, 0, 1, "C"), (0, 9, 1, "C")])
+    insert(conn, "refs", [(4, 0, [1], "C"), (8, 0, [1], "C"), (0, 9, [1], "C")])
     insert(conn, "docs", [(9, 0, 1, "C"), (0, 9, 1, "C")])
     problems = [
         "blobs: missing ids: 1",
@@ -191,7 +191,7 @@ def test_compact_sorts_idents_by_name_and_recreates_index(tmp_path):
         ],
     )
     insert(conn, "blobs", [(0, b"a" * 20)])
-    insert(conn, "refs", [(0, 0, 1, "C")])
+    insert(conn, "refs", [(0, 0, [1], "C")])
     conn = compact(conn, db)
     assert conn.execute("SELECT count(*) FROM refs").fetchone()[0] == 1
     descents = conn.execute("""
@@ -229,7 +229,7 @@ def test_compact_merges_and_clusters(tmp_path):
         "idents",
         [(i, f"i{i}", None, None, False, False) for i in range(4)],
     )
-    rows = [(3 - i, i % 4, i, "C") for i in range(40)]  # identid descending
+    rows = [(3 - i, i % 4, [i], "C") for i in range(40)]  # identid descending
     insert(conn, "refs", rows)
     n_all = conn.execute("SELECT count(*) FROM refs_all").fetchone()[0]
     conn = compact(conn, db)

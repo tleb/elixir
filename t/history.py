@@ -157,7 +157,7 @@ def dump(project_dir):
                 SELECT content, line, kind, family, name, type FROM (
                     SELECT blobid, identid, defline AS line, 'def' AS kind, family::VARCHAR AS family, deftype AS type FROM defs_all
                     UNION ALL
-                    SELECT blobid, identid, refline, 'ref', family::VARCHAR, '' FROM refs_all
+                    SELECT blobid, identid, unnest(reflines), 'ref', family::VARCHAR, '' FROM refs_all
                     UNION ALL
                     SELECT blobid, identid, line, 'doc', family::VARCHAR, '' FROM docs_all)
                 JOIN idents USING (identid) JOIN contents USING (blobid)

@@ -129,6 +129,14 @@ DOCS_SCHEMA = pa.schema(
 )
 # Without seq, as they do not give ids and there are billions of them
 REFS_SCHEMA = pa.schema(
+    [
+        ("name", pa.string()),
+        ("blobid", pa.uint32()),
+        ("lines", pa.list_(pa.uint32())),
+        ("family", pa.string()),
+    ]
+)
+BINDINGS_SCHEMA = pa.schema(
     [("name", pa.string()), ("blobid", pa.uint32()), ("line", pa.uint32()), ("family", pa.string())]
 )
 
@@ -184,7 +192,7 @@ def parse_bindings(job):
     rows = []
     for idx, hash in blobs:
         rows.extend(_compatibles(idx, repo.get_blob(repo_dir, hash), "B"))
-    write_rows(rows_dir, "bindings", REFS_SCHEMA, number, rows)
+    write_rows(rows_dir, "bindings", BINDINGS_SCHEMA, number, rows)
 
 
 def defs_rows(files):
@@ -232,12 +240,14 @@ def refs_rows(files, project):
         except UnicodeDecodeError:
             code = blob.decode("raw_unicode_escape")
 
+        names = {}
         for token_type, token, _, line in get_lexer(path, project).lex(code):
             if token_type == TokenType.IDENTIFIER:
                 name = families.ident_name(token, family)
                 # Only options are indexed in Makefiles
                 if family != "M" or families.is_config(name):
-                    rows.append((name, idx, line, family))
+                    names.setdefault(name, {})[line] = None  # once per line
+        rows.extend((name, idx, list(lines), family) for name, lines in names.items())
     return rows
 
 
@@ -483,13 +493,19 @@ def load_refs(ctx, first_versionid):
     conn.execute(
         """
         CREATE OR REPLACE TEMP TABLE new_refs AS
-        SELECT b.versionid, i.identid, r.blobid, r.line, r.family::reffam AS family
-        FROM read_parquet(?) r
-        JOIN idents i USING (name)
-        JOIN new_blobs b USING (blobid)
-        WHERE NOT EXISTS (SELECT 1 FROM new_deflines t
-                          WHERE t.blobid = r.blobid AND t.defline = r.line
-                            AND t.name = r.name)""",
+        WITH d AS (
+            SELECT blobid, name, list(defline) AS deflines FROM new_deflines
+            GROUP BY blobid, name),
+        r AS (
+            SELECT b.versionid, i.identid, r.blobid, r.family::reffam AS family,
+                   CASE WHEN d.deflines IS NULL THEN r.lines
+                        ELSE list_filter(r.lines, lambda line: NOT list_contains(d.deflines, line))
+                   END AS lines
+            FROM read_parquet(?) r
+            JOIN idents i USING (name)
+            JOIN new_blobs b USING (blobid)
+            LEFT JOIN d USING (blobid, name))
+        FROM r WHERE len(lines) > 0""",
         rows_of(ctx, "refs"),
     )
     kept = conn.execute(
@@ -505,7 +521,7 @@ def load_refs(ctx, first_versionid):
     if kept:
         conn.execute("""
             INSERT INTO refs_stage
-            SELECT identid, blobid, line, family
+            SELECT identid, blobid, lines, family
             FROM new_refs SEMI JOIN kept_refs USING (versionid, identid)""")
 
 

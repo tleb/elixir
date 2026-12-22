@@ -101,11 +101,12 @@ def connect_rw(path, threads=2, memory_limit="512MB"):
             deftype VARCHAR,
             family  deffam NOT NULL
         );
+        -- One row per name and file, as common names have millions of references
         CREATE TABLE IF NOT EXISTS refs (
-            identid INTEGER NOT NULL,
-            blobid  INTEGER NOT NULL,
-            refline INTEGER NOT NULL,
-            family  reffam NOT NULL
+            identid  INTEGER NOT NULL,
+            blobid   INTEGER NOT NULL,
+            reflines INTEGER[] NOT NULL,
+            family   reffam NOT NULL
         );
         CREATE TABLE IF NOT EXISTS docs (
             identid INTEGER NOT NULL,
@@ -188,7 +189,7 @@ def compact(src, dst, threads=2, memory_limit="512MB"):
             INSERT INTO versions        FROM src.versions            ORDER BY versionid;
             INSERT INTO version_objects FROM src.version_objects_all ORDER BY versionid, blobid, filepath;
             INSERT INTO defs            FROM src.defs_all            ORDER BY identid, blobid, defline, family, deftype;
-            INSERT INTO refs            FROM src.refs_all            ORDER BY identid, blobid, refline, family;
+            INSERT INTO refs            FROM src.refs_all            ORDER BY identid, blobid, family;
             INSERT INTO docs            FROM src.docs_all            ORDER BY identid, blobid, line, family;
             CREATE INDEX idx_idents_name ON idents(name);
             DETACH src;

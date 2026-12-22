@@ -267,10 +267,10 @@ class Query:
             return self._compatibles(version, ident, "D")
         return self._symbols(
             """
-            SELECT vo.filepath, list(r.refline ORDER BY r.refline)
+            SELECT vo.filepath, r.reflines
             FROM refs r JOIN version_objects vo ON vo.versionid = ? AND vo.blobid = r.blobid
             WHERE r.identid = ? AND list_contains(?::VARCHAR[], r.family::VARCHAR)
-            GROUP BY vo.filepath ORDER BY vo.filepath""",
+            ORDER BY vo.filepath""",
             [
                 self._versionid(version),
                 self._identid(ident, family),
