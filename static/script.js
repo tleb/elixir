@@ -1,117 +1,69 @@
 "use strict";
 
-/* Tags menu filter */
+/* Menus of projects and versions */
 
-// Get a dictionary of tag name -> tag link from HTML
-function getTags() {
-  const tags = {};
-  const list = document.querySelectorAll('.versions a');
-  for (const el of list) {
-    tags[el.innerText.trim()] = el.href;
-  }
-  return tags;
-}
+// They are <details>, this only adds ways to close them
+function setupMenus() {
+  const menus = Array.from(document.querySelectorAll('.menu'));
 
-// Generate tag search results based on input
-// filter: current filter input text
-// tags: dictionary of tag name -> tag link
-function generateResults(filter, tags) {
-  const searchResults = document.createDocumentFragment();
-  const filterRegex = new RegExp(filter, 'i');
-
-  for (let key in tags) {
-    if (tags.hasOwnProperty(key)) {
-      let tagFound = false;
-      const tagHighlight = key.replace(filterRegex, result => {
-        if (result) tagFound = true;
-        return '<strong>' + result + '</strong>';
-      })
-
-      if (tagFound) {
-        const tagLink = document.createElement('a');
-        tagLink.href = tags[key];
-        tagLink.innerHTML = tagHighlight;
-        searchResults.appendChild(tagLink);
-      }
+  document.addEventListener('click', e => {
+    menus.filter(menu => !menu.contains(e.target)).forEach(menu => menu.open = false);
+  });
+  document.addEventListener('keydown', e => {
+    const menu = menus.find(menu => menu.open);
+    if (e.key === 'Escape' && menu) {
+      menu.open = false;
+      menu.querySelector('summary').focus();
     }
-  }
-
-  return searchResults;
+  });
 }
 
-// Setup tags filter input
+// Returns a link with the part that matches the filter in bold
+function filterResult(link, filter) {
+  const text = link.textContent.trim();
+  const start = text.toLowerCase().indexOf(filter);
+  if (start === -1) {
+    return null;
+  }
+
+  const result = document.createElement('a');
+  const match = document.createElement('strong');
+  match.textContent = text.slice(start, start + filter.length);
+  result.href = link.href;
+  result.append(text.slice(0, start), match, text.slice(start + filter.length));
+  return result;
+}
+
 function setupVersionsFilter() {
-  const input = document.querySelector('.filter-input');
+  const input = document.querySelector('.version-menu .filter input');
+  if (input === null) {
+    return;
+  }
   const results = document.querySelector('.filter-results');
   const versions = document.querySelector('.versions');
-  const tags = getTags();
 
-  input.addEventListener('input', e => {
-    if (e.target.value === '') {
-      versions.classList.remove('hide');
-      results.innerHTML = '';
-    } else {
-      versions.classList.add('hide');
-      results.innerHTML = '';
-      results.appendChild(generateResults(e.target.value, tags));
+  input.addEventListener('input', _ => {
+    const filter = input.value.trim().toLowerCase();
+    versions.classList.toggle('hide', filter !== '');
+    results.replaceChildren();
+    if (filter !== '') {
+      const links = Array.from(versions.querySelectorAll('a'));
+      results.append(...links.map(link => filterResult(link, filter)).filter(Boolean));
     }
   });
 }
 
-// Setup expanding/collapsing versions tree on click
-function setupVersionsTree() {
-  const versions = document.querySelector('.versions');
-  versions.addEventListener('click', e => {
-    if (e.target && e.target.nodeName == 'SPAN') {
-      e.target.classList.toggle('active')
-    }
+/* Links of the header, on small screens */
+
+function setupHeader() {
+  const header = document.querySelector('.header');
+  const button = document.querySelector('.open-nav');
+  button.addEventListener('click', _ => {
+    button.setAttribute('aria-expanded', header.classList.toggle('nav-open'));
   });
 }
 
-function isWidescreen() {
-  return getComputedStyle(document.documentElement).getPropertyValue('--is-widescreen') === 'true';
-}
-
-// Toggles sidebar visibility, handles widescreen and mobile layouts
-function toggleMenu() {
-  const isWidescreen = getComputedStyle(document.documentElement).getPropertyValue('--is-widescreen') === 'true';
-  if(isWidescreen) {
-    const hasShowMenu = document.documentElement.classList.contains('show-menu');
-    window.localStorage.setItem('show-sidebar', !hasShowMenu);
-    document.documentElement.classList.toggle('show-menu');
-  } else {
-    document.documentElement.classList.toggle('show-menu-mobile');
-  }
-}
-
-// Setup sidebar hamburger menu button, close button and mobile sidebar backdrop events
-function setupSidebarSwitch() {
-  const tag = document.querySelector('.version em');
-  const openMenu = document.querySelector('.open-menu');
-  const sidebar = document.querySelector('.sidebar');
-
-  // toggle on hamburger menu click
-  openMenu.addEventListener('click', e => {
-    e.preventDefault();
-    toggleMenu();
-  });
-
-  // toggle on footer tag icon click
-  tag.addEventListener('click', e => {
-    e.preventDefault();
-    toggleMenu();
-  });
-
-  // close on close-menu/backdrop click
-  sidebar.addEventListener('click', e => {
-    if (e.target === sidebar && isWidescreen()) {
-      document.documentElement.classList.remove('show-menu');
-      window.localStorage.setItem('show-sidebar', false);
-    } else if (e.target === sidebar || e.target.classList.contains('close-menu')) {
-      document.documentElement.classList.remove('show-menu-mobile');
-    }
-  });
-}
+/* Lines of source files */
 
 // Parse and validate line identifier in format L${number}
 function parseLineId(lineId) {
@@ -261,51 +213,35 @@ function setupLineRangeHandlers() {
   });
 }
 
-/* Other fixes */
+/* Scrolling */
 
-// prevent chrome from auto-scrolling to input elements
-function setupAutoscrollingPrevention() {
-  const wrapper = document.querySelector('.wrapper');
-  Array.prototype.forEach.call(document.querySelectorAll('input'), el => {
-    el.addEventListener('keydown', _ => {
-      const before = wrapper.scrollTop;
-      const reset = () => wrapper.scrollTop = before;
-      window.requestAnimationFrame(reset);
-      setTimeout(reset, 0);
-    });
-  });
-}
-
-// Scrolls the page after each anchor change to prevent selected line from
-// hiding under the topbar after a line number click.
-function setupAnchorOffsetHandler() {
-  const wrapper = document.querySelector('.wrapper');
+// Only the content scrolls, not the document. Browsers send keys to what has the
+// focus, which is the search input when a page opens.
+function setupKeyboardScrolling() {
   const main = document.querySelector('main');
-
-  const anchorChangeHandler = e => {
-    if (e && e.preventDefault) e.preventDefault();
-    if (location.hash.length !== 0) {
-      const el = document.querySelector(location.hash);
-      if (el) {
-        const offsetTop = el.getBoundingClientRect().top - main.getBoundingClientRect().top;
-        wrapper.scrollTop = offsetTop < 100 ? 200 : offsetTop + 100;
-      }
-    }
+  const steps = {
+    PageDown: () => main.clientHeight * 0.9,
+    PageUp: () => -main.clientHeight * 0.9,
+    ArrowDown: () => 40,
+    ArrowUp: () => -40,
+    ' ': () => main.clientHeight * 0.9,
+    Home: () => -main.scrollHeight,
+    End: () => main.scrollHeight,
   };
 
-  window.requestAnimationFrame(anchorChangeHandler);
-  window.addEventListener('hashchange', anchorChangeHandler);
-}
-
-function setupGoToTop() {
-  const wrapper = document.querySelector('.wrapper');
-  const goToTop = document.querySelector('.go-top');
-
-  goToTop.addEventListener('click', e => {
-    wrapper.scrollTop = 0;
-    wrapper.scrollLeft = 0;
+  document.addEventListener('keydown', e => {
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || !(e.key in steps)) {
+      return;
+    }
+    const inSearch = e.target.id === 'search-input' && e.key.startsWith('Page');
+    if (inSearch || e.target === document.body) {
+      e.preventDefault();
+      main.scrollBy(0, steps[e.key]() * (e.key === ' ' && e.shiftKey ? -1 : 1));
+    }
   });
 }
+
+/* Banner */
 
 function randomChoice(arr) {
   return arr[Math.floor(Math.random() * arr.length)];
@@ -313,30 +249,17 @@ function randomChoice(arr) {
 
 function updateBannerContents(msg) {
   const banner = document.querySelector('.message-banner');
-
-  banner.querySelector('.title').innerText = msg.title;
-  banner.querySelector('.subtitle').innerHTML = msg.body.replace('\n', '<br/>');
-  document.querySelector('.message-link').href = msg.link;
-
-  const actionElement = banner.querySelector('.action');
-    const actionInner = actionElement.querySelector('.action-inner');
-  if (msg.action) {
-    actionInner.innerText = msg.action;
-    actionElement.classList.add("action-visible");
-  } else {
-    actionElement.classList.remove("action-visible");
-  }
+  banner.querySelector('.title').textContent = msg.title;
+  banner.querySelector('.subtitle').textContent = msg.body.replaceAll('\n', ' ');
+  banner.querySelector('.action').textContent = msg.action || '';
+  banner.href = msg.link;
 }
 
 function updateMessageBanner() {
   fetch('/static/messages.json')
     .then(r => r.json())
     .then(messages => {
-      // TODO compatibility with old messages format, remove after ~march 2025
-      const pickedMsg = randomChoice(messages);
-      const msg = pickedMsg.desktop ? pickedMsg.desktop : pickedMsg;
-
-      updateBannerContents(msg);
+      updateBannerContents(randomChoice(messages));
     });
 }
 
@@ -363,17 +286,10 @@ async function cycleBannerWithData(data, delay=500) {
 document.addEventListener('DOMContentLoaded', _ => {
   updateMessageBanner();
 
+  setupMenus();
   setupVersionsFilter();
-  setupVersionsTree();
-  setupSidebarSwitch();
+  setupHeader();
 
   setupLineRangeHandlers();
-
-  setupAutoscrollingPrevention();
-  setupAnchorOffsetHandler();
-  setupGoToTop();
-
-  document.getElementById('clear-search').addEventListener('click',
-    _ => document.getElementById('search-input').value = ''
-  );
+  setupKeyboardScrolling();
 });

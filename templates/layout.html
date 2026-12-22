@@ -1,5 +1,5 @@
 <!doctype html>
-<html class="no-js">
+<html lang="en" class="no-js">
     <head>
         <meta charset="utf-8">
         <meta http-equiv="x-ua-compatible" content="ie=edge">
@@ -14,11 +14,10 @@
             {%- block description -%}
             Elixir Cross Referencer - Explore source code in your browser - Particularly useful for the Linux kernel and other low-level projects in C/C++ (bootloaders, C libraries...)
             {%- endblock %}">
-        <meta name="viewport" content="user-scalable=no, initial-scale=1, maximum-scale=1, minimum-scale=1" />
-        <link rel="stylesheet" href="/static/style.css?v=18">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <link rel="stylesheet" href="/static/style.css?v=19">
 
         <link rel="preload" href="/static/img/2penguins.svg" as="image" />
-        <link rel="preload" href="/static/img/arrow-dropdown-16.svg" as="image" />
 
         <link rel="preload" crossorigin href="/static/fonts/lxr.ttf" as="font" />
         <link rel="preload" crossorigin href="/static/fonts/ubuntu/ubuntu-v14-cyrillic_greek_latin_latin-ext_greek-ext_cyrillic-ext-regular.woff2" as="font" />
@@ -30,53 +29,30 @@
         <script>
             document.documentElement.classList.remove('no-js');
             document.documentElement.classList.add('js');
-
-            //NOTE: placing this here, instead of script.js makes the sidebar less likely to flash on navigation
-            const showSidebarStr = window.localStorage.getItem('show-sidebar');
-            const showSidebar = showSidebarStr == "true" || showSidebarStr == null;
-            if (showSidebar) {
-              // special class that opens the sidebar only on widescreen devices
-              document.documentElement.classList.add('show-menu');
-            }
         </script>
     </head>
     <body>
-        <!--[if lte IE 9]>
-                <p class="browserupgrade">You are using an <strong>outdated</strong> browser. Please <a href="http://browsehappy.com/">upgrade your browser</a> to improve your experience and security.</p>
-        <![endif]-->
-        <div class="wrapper">
-            {% include 'header.html' %}
-            {% include 'topbar.html' %}
-            <main>
-                {% include "sidebar.html" %}
-                <div class="workspace">
-                    <div id="reference-popup-wrapper">
-                        <div id="reference-popup"></div>
-                        <div id="loading-popup">Loading...</div>
-                    </div>
-                    {% block main %}
-                    {% endblock %}
-                </div>
-            </main>
-            <footer class="footer">
-                <span class="version">
-                    <a href="{{ source_base_url }}">{{ current_project }}</a>
-                    <em class="icon-tag">{{ current_tag }}</em>
-                </span>
-                {% block footer %}
-                {% endblock %}
-                <a title="Go to top of the page" class="go-top icon-up screenreader" href="#">
-                    Top
-                </a>
-                <span class="poweredby">powered by
-                    <a target="_blank" href="{{ elixir_repo_url }}">
-                        Elixir {{ elixir_version_string }}
-                    </a>
-                </span>
-            </footer>
-        </div>
-        <script src="/static/script.js?v=18"></script>
-        <script src="/static/dynamic-references.js?v=6"></script>
+        {% include 'header.html' %}
+        {% include 'topbar.html' %}
+        <main>
+            {% block main %}
+            {% endblock %}
+            <div id="loading-popup">Loading...</div>
+            <div id="reference-popup"></div>
+        </main>
+        <footer class="footer">
+            <a target="_blank" class="icon-twitter" title="Twitter" href="http://twitter.com/bootlincom"></a>
+            <a target="_blank" class="icon-mastodon" title="Mastodon" href="https://fosstodon.org/@bootlin"></a>
+            <a target="_blank" class="icon-linkedin" title="LinkedIn" href="https://www.linkedin.com/company/bootlin/"></a>
+            <a target="_blank" class="icon-github" title="GitHub" href="https://github.com/bootlin"></a>
+            {% block footer %}
+            {% endblock %}
+            <span class="poweredby">Powered by
+                <a target="_blank" href="{{ elixir_repo_url }}">Elixir {{ elixir_version_string }}</a>
+            </span>
+        </footer>
+        <script src="/static/script.js?v=19"></script>
+        <script src="/static/dynamic-references.js?v=7"></script>
         <script src="/static/autocomplete.js" project="{{ current_project }}"></script>
     </body>
 </html>

@@ -72,7 +72,7 @@ def links(url, text):
 
 def split_menu(text):
     before, rest = text.split('<ul class="versions">')
-    menu, after = rest.split("</nav>")
+    menu, after = rest.split("</nav>", 1)
     return before + after, menu
 
 

@@ -135,7 +135,9 @@ def test_project_without_database(tmp_path):
     (tmp_path / "musl" / "repo").mkdir()
     client = testing.TestClient(get_application(str(tmp_path)))
 
-    assert get(client, "/musl/latest/source").status_code == 404
+    page = client.simulate_get("/musl/latest/source", headers={"Accept": "text/html"})
+    assert page.status_code == 404
+    assert "Unknown project" in page.text
     assert get(client, "/musl/v1.0/ident/foo").status_code == 404
     assert get(client, "/api/ident/musl/foo?version=latest").status_code == 404
     assert get(client, "/acp?p=musl&q=foo&f=C").status_code == 404

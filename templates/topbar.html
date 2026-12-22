@@ -1,28 +1,67 @@
-<header class="topbar">
-    <div class="breadcrumb">
-        <a href="#menu" class="open-menu icon-menu screenreader" title="Open Menu">Open Menu</a>
-        <a class="project" href="{{ source_base_url }}">/</a>
-        {% for name, url in breadcrumb_urls %}
-            <a href="{{ url }}">{{ name }}</a>
-            {{ '/' if not loop.last else '' }}
-        {% endfor %}
-    </div>
-    <div class="search">
-        <form method="GET" action="{{ ident_base_url }}" id="search-form">
-            <select name="f" title="Restricts search to specific file families">
-            {% for id, description in topbar_families.items() %}
-                <option value="{{ id }}" {{ 'selected' if (current_family == id or current_family is not defined) else '' }}>
-                {{ description }}
-                </option>
+<div class="topbar">
+    <details class="menu project-menu">
+        <summary>{{ current_project|default('Projects') }}</summary>
+        <nav class="menu-panel" aria-label="Projects">
+            <ul class="projects">
+            {% for p in projects %}
+                <li><a href="{{ p.url }}" {%- if p.name == current_project %} aria-current="true" {%- endif %}>{{ p.name }}</a></li>
             {% endfor %}
-            </select>
-
-            <div class="search-controls">
-                <input placeholder="Search Identifier" type="text" id="search-input" name="i"
-                    value="{{ searched_ident|default('') }}" autofocus required/>
-                <button type="button" id="clear-search" class="visible-if-js icon-cross"><span class="screenreader">Clear</span></button>
-                <button type="submit" class="icon-search"><span class="screenreader">Go get it</span></button>
+            </ul>
+        </nav>
+    </details>
+    {% if versions is defined %}
+    <details class="menu version-menu">
+        <summary class="icon-tag">{{ current_tag }}</summary>
+        <div class="menu-panel">
+            <div class="filter visible-if-js">
+                <input type="text" placeholder="Filter tags" aria-label="Filter tags">
+                <span class="icon-filter"></span>
             </div>
-        </form>
-    </div>
-</header>
+            <nav aria-label="Versions">
+                <ul class="versions">
+                {% for entry in versions recursive %}
+                    {% if entry.entries is none %}
+                    <li class="li-link level-{{ loop.depth }} {{ 'active' if entry.active else '' }}">
+                        <a href="{{ entry.url }}">{{ entry.label }}</a>
+                    </li>
+                    {% else %}
+                    <li class="level-{{ loop.depth }}">
+                        <details {{ 'open' if entry.active else '' }}>
+                            <summary>{{ entry.label }}</summary>
+                            <ul class="tree">
+                                {{ loop(entry.entries) }}
+                            </ul>
+                        </details>
+                    </li>
+                    {% endif %}
+                {% endfor %}
+                </ul>
+                <div class="filter-results"></div>
+            </nav>
+        </div>
+    </details>
+    {% endif %}
+    {% if breadcrumb_urls is defined %}
+    <nav class="path" aria-label="Path">
+        <a href="{{ source_base_url }}" title="Top directory">/</a>
+        {% for name, url in breadcrumb_urls %}
+        {% if not loop.first %}<span aria-hidden="true">/</span>{% endif %}
+        <a href="{{ url }}" {%- if loop.last %} aria-current="page" {%- endif %}>{{ name }}</a>
+        {% endfor %}
+    </nav>
+    {% endif %}
+    {% if ident_base_url is defined %}
+    <form class="search" method="GET" action="{{ ident_base_url }}" id="search-form">
+        <select name="f" title="Restricts search to specific file families">
+        {% for id, description in topbar_families.items() %}
+            <option value="{{ id }}" {{ 'selected' if (current_family == id or current_family is not defined) else '' }}>
+            {{ description }}
+            </option>
+        {% endfor %}
+        </select>
+        <input placeholder="Search identifier" aria-label="Search identifier" type="text" id="search-input" name="i"
+            value="{{ searched_ident|default('') }}" autofocus required>
+        <button type="submit" class="icon-search" title="Search"></button>
+    </form>
+    {% endif %}
+</div>
