@@ -39,12 +39,12 @@ def test_split_code():
 def test_definitions():
     symbols = [SymbolInstance(f"{i}.c", [i], "member") for i in range(12)]
     symbols.append(SymbolInstance("a.c", [3], "function"))
-    limited = results.get_definitions(symbols, None)
+    limited = results.get_definitions(symbols, 10, None)
     assert [(type, len(lines), more) for type, lines, more in limited] == [
         ("member", 10, 2),
         ("function", 1, 0),
     ]
-    assert [len(lines) for _, lines, _ in results.get_definitions(symbols, "member")] == [12, 1]
+    assert [len(lines) for _, lines, _ in results.get_definitions(symbols, 10, "member")] == [12, 1]
 
 
 def test_directories():

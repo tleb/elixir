@@ -146,8 +146,9 @@ def test_symbols(pages):
     assert symbols == {"Functions": [("7", "led_init")], "Variables": [("12", "led_match")]}
 
     # No sidebar without symbols
-    assert "open-sidebar" in page
-    assert "open-sidebar" not in pages["/linux/v6.0/source/empty.c"].text
+    sidebar = 'aria-label="Symbols of this file" hidden>'
+    assert sidebar not in page
+    assert sidebar in pages["/linux/v6.0/source/empty.c"].text
 
 
 def test_raw(client):

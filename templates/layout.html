@@ -15,7 +15,7 @@
             Elixir Cross Referencer - Explore source code in your browser - Particularly useful for the Linux kernel and other low-level projects in C/C++ (bootloaders, C libraries...)
             {%- endblock %}">
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <link rel="stylesheet" href="/static/style.css?v=24">
+        <link rel="stylesheet" href="/static/style.css?v=25">
 
         <link rel="preload" href="/static/img/2penguins.svg" as="image" />
 
@@ -48,8 +48,6 @@
                 <main>
                     {% block main %}
                     {% endblock %}
-                    <div id="loading-popup">Loading...</div>
-                    <div id="reference-popup"></div>
                 </main>
             </div>
         </div>
@@ -63,7 +61,8 @@
             </span>
         </footer>
         <script src="/static/script.js?v=21"></script>
-        <script src="/static/dynamic-references.js?v=7"></script>
         <script src="/static/search.js?v=1"></script>
+        {% block scripts %}
+        {% endblock %}
     </body>
 </html>

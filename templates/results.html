@@ -1,0 +1,43 @@
+{# Used by the page of an identifier and by its popup #}
+
+{% macro code(line) -%}
+    {%- for text, is_ident in line.parts -%}
+        {%- if is_ident %}<mark>{{ text }}</mark>{% else %}{{ text }}{% endif -%}
+    {%- endfor -%}
+{%- endmacro %}
+
+{% macro definition_rows(definitions, ident_url) %}
+{% for type, lines, more in definitions %}
+    {% for line in lines %}
+    <div class="definition">
+        <em>{{ type }}</em>
+        <div>
+            <a href="{{ source_base_url }}/{{ line.path|quote_path }}#L{{ line.number }}">{{ line.path }}:{{ line.number }}</a>
+            {% if line.parts %}<code>{{ code(line) }}</code>{% endif %}
+        </div>
+    </div>
+    {% endfor %}
+    {% if more %}
+    <div class="definition">
+        <em>{{ type }}</em>
+        <a href="{{ ident_url }}?type={{ type }}" rel="nofollow">{{ '{:,}'.format(more) }} more</a>
+    </div>
+    {% endif %}
+{% endfor %}
+{% endmacro %}
+
+{% macro file_sections(files) %}
+{% for file in files %}
+    {% set url = source_base_url ~ '/' ~ file.path|quote_path %}
+    {% set directory, name = file.path|split_path %}
+    <section>
+        <h3><a href="{{ url }}#L{{ file.lines[0].number }}">{{ directory }}<strong>{{ name }}</strong></a></h3>
+        {% for line in file.lines %}
+        <a class="line" href="{{ url }}#L{{ line.number }}"><span>{{ line.number }}</span><code>{{ code(line) }}</code></a>
+        {% endfor %}
+        {% if file.rest %}
+        <a class="line" href="{{ url }}#L{{ file.rest[0] }}"><span></span><em>… {{ '{:,}'.format(file.rest|length) }} more in this file</em></a>
+        {% endif %}
+    </section>
+{% endfor %}
+{% endmacro %}

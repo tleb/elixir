@@ -22,7 +22,6 @@ import os
 import re
 from collections import namedtuple
 from collections.abc import Callable
-from itertools import groupby
 from typing import Any
 from urllib import parse
 
@@ -34,7 +33,14 @@ from .api import ApiIdentGetterResource
 from .families import FAMILIES, get_file_family, valid_family
 from .filters import FilterContext, Link, get_links
 from .projects import PROJECTS
-from .query import MAX_FILE_SYMBOLS, FileSymbol, IdentToken, Query, open_queries
+from .query import (
+    MAX_FILE_SYMBOLS,
+    FileSymbol,
+    IdentToken,
+    Query,
+    SymbolInstance,
+    open_queries,
+)
 from .repo import decode
 from .search import Suggestion, find_closest, search
 from .web_utils import (
@@ -809,40 +815,59 @@ def generate_source_page(
     return (status, template.render(data))
 
 
-# Returns (title, type, symbols) sections, those without symbols are only a title
-def get_symbol_sections(q: Query, version: str, family: str, ident: str) -> list[tuple]:
-    definitions = q.get_definitions(version, ident, family)
-    references = q.get_references(version, ident, family)
+# Returns the part of the template context that ident pages and popups share
+# definitions: see Query.get_definitions()
+# files: files with references to show, among all of them
+def get_results_context(
+    q: Query,
+    project: str,
+    version: str,
+    family: str,
+    ident: str,
+    definitions: list[SymbolInstance],
+    files: list[SymbolInstance],
+    definitions_per_type: int = results.DEFINITIONS_PER_TYPE,
+    all_of: str | None = None,
+) -> dict[str, Any]:
+    by_type = results.get_definitions(definitions, definitions_per_type, all_of)
+    lines = [line for _, shown, _ in by_type for line in shown]
+    lines += [(file.path, line) for file in files for line in file.lines[:3]]
+    code = results.read_lines(q, version, ident, lines)
     documentation = q.get_documentation(version, ident, family)
-    if not (definitions or references or documentation):
-        return []
+    return {
+        "source_base_url": get_source_base_url(project, version),
+        "searched_ident": ident,
+        "ident_url": stringify_ident_path(project, version, family, ident),
+        "definitions": [
+            results.Definitions(type, [code[line] for line in shown], more)
+            for type, shown, more in by_type
+        ],
+        "documentation": [(symbol.path, line) for symbol in documentation for line in symbol.lines],
+        "files": [
+            results.File(
+                file.path,
+                [code[file.path, line] for line in file.lines[:3]],
+                file.lines[3:],
+            )
+            for file in files
+        ],
+    }
 
-    sections = []
-    if documentation:
-        sections.append(("Documented", None, documentation))
-    # They are sorted by type
-    for type, symbols in groupby(definitions, key=lambda symbol: symbol.type):
-        sections.append(("Defined", type, list(symbols)))
-    if not definitions:
-        sections.append(("No definitions found in the database", None, []))
-    if references:
-        sections.append(("Referenced", None, references))
-    else:
-        sections.append(("No references found in the database", None, []))
-    return sections
 
-
-# Generates the symbols that dynamic-references.js shows in source pages
+# Generates a summary of the ident page, that popup.js shows in source pages
 def generate_ident_popup(
     ctx: RequestContext, q: Query, project: str, version: str, family: str, ident: str
 ) -> str:
+    definitions = q.get_definitions(version, ident, family)
+    files = q.get_references(version, ident, family)
     data = {
-        "searched_ident": ident,
-        "symbol_sections": get_symbol_sections(q, version, family, ident),
-        "source_base_url": get_source_base_url(project, version),
-        "symbol_exists": q.ident_exists(ident, family),
+        **get_results_context(
+            q, project, version, family, ident, definitions, files[:3], definitions_per_type=3
+        ),
+        "file_count": len(files),
+        "reference_count": sum(len(file.lines) for file in files),
     }
-    return ctx.jinja_env.get_template("symbols.html").render(data)
+    return ctx.jinja_env.get_template("popup.html").render(data)
 
 
 # Generates response (status code and optionally HTML) of the `ident` route
@@ -862,11 +887,10 @@ def generate_ident_page(
 ) -> tuple[int, str]:
 
     definitions = q.get_definitions(version, ident, family)
-    documentation = q.get_documentation(version, ident, family)
     all_files = q.get_references(version, ident, family)
     get_url_with_new_version = lambda v: stringify_ident_path(project, v, family, ident)
 
-    if not (definitions or documentation or all_files):
+    if not (definitions or all_files or q.get_documentation(version, ident, family)):
         # Links lead to names of other versions, but not to unknown names: this
         # is not slow for crawlers
         in_other_version = q.ident_exists(ident, "A")
@@ -887,33 +911,14 @@ def generate_ident_page(
     files = [f for f in all_files if not directory or f.path.startswith(directory + "/")]
     page = files[offset : offset + results.FILES_PER_PAGE]
 
-    definitions_by_type = results.get_definitions(definitions, all_of)
-    lines = [line for _, shown, _ in definitions_by_type for line in shown]
-    lines += [(file.path, line) for file in page for line in file.lines[:3]]
-    code = results.read_lines(q, version, ident, lines)
-
     data = {
         **get_layout_template_context(q, ctx, get_url_with_new_version, project, version),
+        **get_results_context(q, project, version, family, ident, definitions, page, all_of=all_of),
         "searched_text": ident,
-        "searched_ident": ident,
-        "ident_url": stringify_ident_path(project, version, family, ident),
         # To remove the limit to a family
         "limit": FAMILIES[family].limit,
         "unlimited_url": stringify_ident_path(project, version, "A", ident),
-        "definitions": [
-            results.Definitions(type, [code[line] for line in shown], more)
-            for type, shown, more in definitions_by_type
-        ],
         "definition_count": sum(len(symbol.lines) for symbol in definitions),
-        "documentation": [(symbol.path, line) for symbol in documentation for line in symbol.lines],
-        "files": [
-            results.File(
-                file.path,
-                [code[file.path, line] for line in file.lines[:3]],
-                file.lines[3:],
-            )
-            for file in page
-        ],
         "file_count": len(files),
         "reference_count": sum(len(file.lines) for file in files),
         "all_file_count": len(all_files),

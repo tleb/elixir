@@ -55,11 +55,12 @@ def test_popup(client):
     url = "/testproj/v5.4/C/ident/"
     popup = get(client, url + "gsb_buffer?popup")
     assert popup.status_code == 200
-    assert popup.text.startswith('<div class="lxrident">')
-    assert "Defined in 1 files as a struct" in popup.text
+    assert "<html" not in popup.text
+    assert ">drivers/i2c/i2c-core-acpi.c:23</a>" in popup.text
+    assert f'<a href="{url}gsb_buffer">See all results</a>' in popup.text
     popup = get(client, url + "none?popup")
     assert popup.status_code == 200
-    assert "Unknown identifier" in popup.text
+    assert "Not defined in this version" in popup.text
 
 
 def test_search_form(client):

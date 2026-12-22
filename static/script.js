@@ -276,7 +276,7 @@ function setupSidebar() {
 // Items can have a data-filter if it is not their text that has to match
 function setupSidebarFilter() {
   const input = document.querySelector('.sidebar .filter input');
-  const sections = Array.from(document.querySelectorAll('.sidebar section'));
+  const sections = Array.from(document.querySelectorAll('.sidebar nav section'));
   const matches = (link, filter) =>
     (link.dataset.filter || link.textContent).toLowerCase().includes(filter);
 

@@ -87,7 +87,8 @@ pre {
 }
 
 .no-js .visible-if-js,
-.hide {
+.hide,
+[hidden] {
   display: none !important;
 }
 
@@ -554,13 +555,70 @@ details:not([open]) > :not(summary) {
   font-family: var(--mono);
   font-size: 0.85rem;
 }
-.close-sidebar {
-  display: none;
+.close-sidebar,
+.close-matches {
   border: 0 none;
   background: transparent;
   color: #fff;
   font-size: 1.2rem;
   cursor: pointer;
+}
+.close-sidebar {
+  display: none;
+  align-self: flex-end;
+  padding: 0.3rem 0.6rem;
+}
+
+.matches {
+  flex: none;
+  max-height: 45%;
+  overflow-y: auto;
+  margin: -0.6rem -0.5rem 0.6rem;
+  padding: 0.6rem 0.5rem;
+  border-bottom: 1px solid var(--dark-border);
+  background: var(--dark-hover);
+}
+.matches .sidebar-title {
+  padding-bottom: 0;
+}
+.matches h2 {
+  color: var(--orange);
+  font-family: var(--mono);
+  overflow-wrap: anywhere;
+}
+.matches p,
+.matches .back {
+  display: block;
+  margin: 0.2rem 0.4rem 0.4rem;
+  color: #c6cdf5;
+  font-size: 0.8rem;
+}
+.matches .back {
+  color: #fff;
+  text-decoration: underline;
+}
+/* The line number, then the code, above the function */
+.matches li a {
+  display: grid;
+  grid-template-columns: 2.2rem 1fr;
+  gap: 0.1rem 0.6rem;
+  align-items: center;
+}
+.matches li a:hover {
+  background: var(--dark-active);
+}
+.matches li span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.matches li span:nth-child(1) {
+  grid-row: span 2;
+  color: #c6cdf5;
+  text-align: right;
+}
+.matches li span:nth-child(3) {
+  color: #c6cdf5;
+  font-family: 'Ubuntu', sans-serif;
 }
 
 .directories li a {
@@ -814,16 +872,18 @@ details:not([open]) > :not(summary) {
   font-size: 0.95rem;
 }
 
-.lxrident code,
+.definition code,
 .files {
   font-family: var(--mono);
 }
-.lxrident code {
+.definition code,
+.files code {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: pre;
 }
-.lxrident mark {
+.definition mark,
+.files mark {
   background: none;
   color: inherit;
 }
@@ -895,26 +955,6 @@ details:not([open]) > :not(summary) {
   .files .line span {
     min-width: 1.6rem;
   }
-}
-
-
-/* The popup of source pages */
-#reference-popup ul {
-  list-style: none;
-  padding: 0;
-}
-#reference-popup a {
-  color: var(--muted);
-  font-size: 0.8em;
-  line-height: 1.55;
-}
-#reference-popup a strong {
-  color: #000;
-  font-size: 1.3em;
-  font-weight: 400;
-}
-#reference-popup li li {
-  padding-left: 1em;
 }
 
 
@@ -1029,6 +1069,9 @@ span[id^='codeline-'].line-highlight {
   background: linear-gradient(to bottom, #0000 10%, #f4f6ff 10%, #f4f6ff 90%, #0000 90%);
   border-radius: 0.2em;
 }
+.highlight .code a.match {
+  background: #ffcf9e;
+}
 /* Not a border, as it would need a new layout on each hover */
 .highlight .code a:hover {
   text-decoration: underline dotted 1px;
@@ -1127,33 +1170,41 @@ span[id^='codeline-'].line-highlight {
 
 /* === Popups of source pages =============================================== */
 
-#reference-popup {
+.popup {
   position: absolute;
-  visibility: hidden;
-  display: none;
-  border: 2px solid black;
-  background: white;
-  padding: 5px;
   z-index: 10;
-  overflow-y: scroll;
-  min-height: 25vh;
-  min-width: 40vw;
+  width: min(42rem, 90%);
   max-height: 50vh;
-  max-width: 75vw;
-
-  @media only screen and (max-width: 1000px) {
-    min-width: 100vw;
-  }
+  overflow-y: auto;
+  padding: 0.8rem 1rem;
+  border: 1px solid #8c8f9e;
+  border-radius: 4px;
+  background: #fff;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, .3);
+  font-size: 0.9rem;
 }
-
-#loading-popup {
-  position: absolute;
-  visibility: hidden;
-  border: 2px solid black;
-  background: white;
-  color: gray;
-  padding: 5px;
-  z-index: 10;
+.popup:focus {
+  outline: 0 none;
+}
+.popup-title {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.6rem;
+}
+.popup-title strong {
+  font-family: var(--mono);
+  font-size: 1.1rem;
+  overflow-wrap: anywhere;
+}
+.popup .definition {
+  padding: 0.4rem 0.6rem;
+}
+.popup p {
+  margin: 0.7rem 0;
+}
+.popup .files section {
+  margin: 0.6rem 0;
 }
 
 
@@ -1327,6 +1378,10 @@ span[id^='codeline-'].line-highlight {
   }
   .search .suggestions a::after {
     display: none;
+  }
+  .selection:not([hidden]) {
+    order: 1;
+    width: 100%;
   }
   /* iOS zooms in on inputs that are smaller than 16px */
   .filter input {

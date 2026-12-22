@@ -93,13 +93,15 @@ def read_lines(
     return result
 
 
-# all_of: the type to show all definitions of
-def get_definitions(symbols: list[SymbolInstance], all_of: str | None) -> list[tuple]:
+# per_type: number of definitions to show, except for the type all_of
+def get_definitions(
+    symbols: list[SymbolInstance], per_type: int, all_of: str | None
+) -> list[tuple]:
     """(type, (path, line) pairs, number of those left out), in the same order"""
     result = []
     for type, group in groupby(symbols, key=lambda symbol: symbol.type):
         lines = [(symbol.path, line) for symbol in group for line in symbol.lines]
-        shown = lines if type == all_of else lines[:DEFINITIONS_PER_TYPE]
+        shown = lines if type == all_of else lines[:per_type]
         result.append((type, shown, len(lines) - len(shown)))
     return result
 
