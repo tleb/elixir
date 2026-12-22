@@ -34,6 +34,7 @@ FILES = {
     ".hidden": b"x\n",
     "z/Makefile": b"all:\n",
     "k/.keep": b"",
+    "new\nline.c": b"int n;\n",
     "partial": b"one\ntwo",
 }
 
@@ -58,7 +59,7 @@ def repo_dir(tmp_path_factory):
     yield root
 
     # The next repository has to get its own process
-    repo._batch_tls.__dict__.clear()
+    repo._cat_file_tls.__dict__.clear()
 
 
 def test_git_lines(repo_dir):
@@ -74,6 +75,7 @@ def test_list_blobs(repo_dir):
         (b"b.c", b"b.c"),
         ("d\xe9j\xe0.c".encode(), "d\xe9j\xe0.c".encode()),
         (b".keep", b"k/.keep"),
+        (b"new\nline.c", b"new\nline.c"),
         (b"partial", b"partial"),
         (b"with space.c", b"with space.c"),
         (b"Makefile", b"z/Makefile"),
@@ -89,7 +91,13 @@ def test_get_file(repo_dir):
     for path, content in FILES.items():
         assert repo.get_file(repo_dir, "v1.0", "/" + path) == content
     assert repo.get_file(repo_dir, "v1.0", "/none") == b""
+    assert repo.get_file(repo_dir, "v1.0", "/z") == b""
     assert repo.get_file(repo_dir, "v2.0", "/a.c") == b""
+    for path in ("", "/", "//a.c", "/./a.c", "/../a.c", "/z/../a.c", "/.", "/.."):
+        assert repo.get_file(repo_dir, "v1.0", path) == b""
+    # Not two requests, the second one would be the answer to the next call
+    assert repo.get_file(repo_dir, "v1.0", "/a.c\0info v1.0:b.c") == b""
+    assert repo.get_file(repo_dir, "v1.0", "/b.c") == FILES["b.c"]
 
 
 def test_get_type(repo_dir):
@@ -98,6 +106,16 @@ def test_get_type(repo_dir):
     assert repo.get_type(repo_dir, "v1.0", "/z") == "tree"
     assert repo.get_type(repo_dir, "v1.0", "/z/Makefile") == "blob"
     assert repo.get_type(repo_dir, "v1.0", "/none") == ""
+    assert repo.get_type(repo_dir, "v1.0", "/sub") == ""
+
+
+def test_interrupted_request(repo_dir, monkeypatch):
+    read = repo._read
+    monkeypatch.setattr(repo, "_read", lambda p, size: read(p, size) if size == 1 else 1 / 0)
+    with pytest.raises(ZeroDivisionError):
+        repo.get_file(repo_dir, "v1.0", "/a.c")
+    monkeypatch.undo()
+    assert repo.get_file(repo_dir, "v1.0", "/b.c") == FILES["b.c"]
 
 
 def test_get_dir(repo_dir):
@@ -109,6 +127,7 @@ def test_get_dir(repo_dir):
         (b"blob", b"a.c", b"7", b"100644"),
         (b"blob", b"b.c", b"7", b"100644"),
         (b"blob", "d\xe9j\xe0.c".encode(), b"7", b"100644"),
+        (b"blob", b"new\nline.c", b"7", b"100644"),
         (b"blob", b"partial", b"7", b"100644"),
         (b"blob", b"with space.c", b"7", b"100644"),
     ]

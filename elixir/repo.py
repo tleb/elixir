@@ -82,59 +82,89 @@ def list_blobs(repo_dir, tag):
     return blobs
 
 
-_batch_tls = local()
+_cat_file_tls = local()
 
 
-def _batch_proc(repo_dir):
-    """The `git cat-file --batch` process of this thread"""
-    p = getattr(_batch_tls, "proc", None)
-    if p is not None and _batch_tls.repo_dir == repo_dir and p.poll() is None:
+def _cat_file(repo_dir):
+    """The `git cat-file` process of this thread. It stays open, as starting one
+    takes longer than most requests"""
+    p = getattr(_cat_file_tls, "proc", None)
+    if p is not None and _cat_file_tls.repo_dir == repo_dir and p.poll() is None:
         return p
     if p is not None and p.poll() is None:
         p.stdin.close()  # makes it exit
         p.wait()
     p = subprocess.Popen(
-        _command(repo_dir, "cat-file", "--batch"),
+        # -Z: names and answers end with \0, as paths can have newlines
+        _command(repo_dir, "cat-file", "--batch-command", "-Z"),
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
     )
-    _batch_tls.proc = p
-    _batch_tls.repo_dir = repo_dir
+    _cat_file_tls.proc = p
+    _cat_file_tls.repo_dir = repo_dir
     return p
 
 
-def get_blob(repo_dir, hash):
-    p = _batch_proc(repo_dir)
-    p.stdin.write(hash + b"\n")
-    p.stdin.flush()
-
-    header = p.stdout.readline().split()
-    assert header[1] == b"blob", header
-    size = int(header[2])
+def _read(p, size):
     data = p.stdout.read(size)
-    p.stdout.read(1)  # newline after the content
+    if len(data) != size:
+        raise EOFError("git cat-file stopped")
     return data
 
 
-def _git_at(repo_dir, tag, path, *args):
-    """Empty if the path, which starts with a slash, does not exist"""
-    return try_git(repo_dir, *args, f"{tag}:{path[1:]}".encode())
+def _get_object(repo_dir, name, content=True):
+    """(type, content) of a Git object, both empty if there is no such object"""
+    missing = "", b""
+    # git would stop on paths relative to the current directory, <tag>:./<path>
+    if b"\0" in name or name.partition(b":")[2].startswith((b"./", b"../")):
+        return missing
+    p = _cat_file(repo_dir)
+    try:
+        p.stdin.write((b"contents " if content else b"info ") + name + b"\0")
+        p.stdin.flush()
+        header = b""
+        while not header.endswith(b"\0"):
+            header += _read(p, 1)
+        # "<hash> <type> <size>" or "<name> missing"
+        fields = header[:-1].split(b" ")
+        if not fields[-1].isdigit():
+            return missing
+        _, type, size = fields
+        data = _read(p, int(size) + 1)[:-1] if content else b""
+        return type.decode(), data
+    except BaseException:
+        # The next request would read the rest of this answer
+        p.kill()
+        p.wait()
+        raise
+
+
+def _path_name(tag, path):
+    return f"{tag}:{path[1:]}".encode()
+
+
+def get_blob(repo_dir, hash):
+    type, content = _get_object(repo_dir, hash)
+    assert type == "blob", hash
+    return content
 
 
 def get_file(repo_dir, tag, path):
-    return _git_at(repo_dir, tag, path, "cat-file", "blob")
+    """Empty if the path, which starts with a slash, is not a file"""
+    type, content = _get_object(repo_dir, _path_name(tag, path))
+    return content if type == "blob" else b""
 
 
 def get_type(repo_dir, tag, path):
     """blob, tree, or empty if there is no such path"""
-    return _git_at(repo_dir, tag, path, "cat-file", "-t").decode().strip()
+    return _get_object(repo_dir, _path_name(tag, path), content=False)[0]
 
 
 def get_dir(repo_dir, tag, path):
     """(type, name, size, mode) of the files that are not hidden:
     directories, then submodules, then files"""
     entries = []
-    for line in _git_at(repo_dir, tag, path, "ls-tree", "-l", "-z").split(b"\0")[:-1]:
+    for line in try_git(repo_dir, "ls-tree", "-l", "-z", _path_name(tag, path)).split(b"\0")[:-1]:
         meta, name = line.split(b"\t", 1)
         mode, type, _, size = meta.split()
         if not name.startswith(b"."):
