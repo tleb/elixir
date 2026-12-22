@@ -17,6 +17,7 @@
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
+import re
 from urllib.parse import quote
 
 
@@ -146,3 +147,10 @@ def test_project_without_database(tmp_path):
     assert get(client, "/musl/v1.0/ident/foo").status_code == 404
     assert get(client, "/api/ident/musl/foo?version=latest").status_code == 404
     assert get(client, "/acp?p=musl&q=foo&f=C").status_code == 404
+
+
+def test_copied_path(client):
+    """The path at the top has no spaces: it can be copied"""
+    page = client.simulate_get("/testproj/v5.4/source/include/linux/i2c.h")
+    nav = re.search(r'<nav class="path"[^>]*>(.*?)</nav>', page.text, re.DOTALL).group(1)
+    assert re.sub("<[^>]*>", "", nav) == "/include/linux/i2c.h"

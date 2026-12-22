@@ -27,11 +27,12 @@
     {% endif %}
     {% if breadcrumb_urls is defined %}
     <nav class="path" aria-label="Path">
-        <a href="{{ source_base_url }}" title="Top directory">/</a>
-        {% for name, url in breadcrumb_urls %}
-        {% if not loop.first %}<span aria-hidden="true">/</span>{% endif %}
+        {#- No spaces, for the path to be correct when it is copied -#}
+        <a class="root" href="{{ source_base_url }}" title="Top directory">/</a>
+        {%- for name, url in breadcrumb_urls %}
+        {%- if not loop.first %}<span aria-hidden="true">/</span><wbr>{% endif -%}
         <a href="{{ url }}" {%- if loop.last %} aria-current="page" {%- endif %}>{{ name }}</a>
-        {% endfor %}
+        {%- endfor -%}
     </nav>
     {% endif %}
     {% if search_url is defined %}

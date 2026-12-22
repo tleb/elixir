@@ -396,16 +396,20 @@ details:not([open]) > :not(summary) {
   color: var(--orange);
 }
 
+/* Not a flexbox: there would be a newline after each part of a copied path */
 .path {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  align-self: center;
   padding: 0.4rem 0.6rem;
   color: var(--muted);
+  line-height: 1.9;
 }
 .path a {
   padding: 0.35rem;
   color: #33353d;
+  white-space: nowrap;
+}
+.path .root {
+  user-select: none;
 }
 .path a[aria-current] {
   color: var(--text);
