@@ -36,7 +36,7 @@ from .filters import FilterContext, Link, get_links
 from .projects import PROJECTS
 from .query import MAX_FILE_SYMBOLS, FileSymbol, IdentToken, Query, open_queries
 from .repo import decode
-from .search import Suggestion, search
+from .search import Suggestion, find_closest, search
 from .web_utils import (
     CURRENT_DIR,
     Config,
@@ -330,14 +330,17 @@ class SearchResource:
         if suggestions:
             raise falcon.HTTPFound(get_suggestion_url(project, version, suggestions[0]))
 
-        raise ElixirProjectError(
-            "Nothing found",
-            f"No identifier or file matches {text}.",
-            project=project,
-            version=version,
-            query=query,
-            status=falcon.HTTP_NOT_FOUND,
-            extra_template_args={"searched_text": text},
+        resp.content_type = falcon.MEDIA_HTML
+        resp.status = falcon.HTTP_NOT_FOUND
+        resp.text = generate_not_found_page(
+            req.context,
+            query,
+            project,
+            version,
+            text,
+            lambda v: f"{get_search_url(project, v)}?q={parse.quote_plus(text)}",
+            closest=find_closest(query, version, text),
+            in_other_version=query.ident_exists(text, "A"),
         )
 
 
@@ -769,15 +772,17 @@ def generate_source_page(
         }
         template = ctx.jinja_env.get_template("source.html")
     else:
-        raise ElixirProjectError(
-            "File not found",
-            "This file does not exist.",
-            status=falcon.HTTP_NOT_FOUND,
-            query=q,
-            project=project,
-            version=version,
-            extra_template_args={"breadcrumb_urls": breadcrumb_urls},
+        page = generate_not_found_page(
+            ctx,
+            q,
+            project,
+            version,
+            path[1:],
+            lambda v: stringify_source_path(project, v, path),
+            closest=find_closest(q, version, path, idents=False),
+            breadcrumb_urls=breadcrumb_urls,
         )
+        return (falcon.HTTP_NOT_FOUND, page)
 
     # Create titles like this:
     # root path: "Linux source code (v5.5.6) - Bootlin"
@@ -859,6 +864,26 @@ def generate_ident_page(
     definitions = q.get_definitions(version, ident, family)
     documentation = q.get_documentation(version, ident, family)
     all_files = q.get_references(version, ident, family)
+    get_url_with_new_version = lambda v: stringify_ident_path(project, v, family, ident)
+
+    if not (definitions or documentation or all_files):
+        # Links lead to names of other versions, but not to unknown names: this
+        # is not slow for crawlers
+        in_other_version = q.ident_exists(ident, "A")
+        page = generate_not_found_page(
+            ctx,
+            q,
+            project,
+            version,
+            ident,
+            get_url_with_new_version,
+            closest=[] if in_other_version else find_closest(q, version, ident),
+            in_other_version=in_other_version,
+            limit=FAMILIES[family].limit,
+            unlimited_url=stringify_ident_path(project, version, "A", ident),
+        )
+        return (falcon.HTTP_NOT_FOUND, page)
+
     files = [f for f in all_files if not directory or f.path.startswith(directory + "/")]
     page = files[offset : offset + results.FILES_PER_PAGE]
 
@@ -868,16 +893,9 @@ def generate_ident_page(
     code = results.read_lines(q, version, ident, lines)
 
     data = {
-        **get_layout_template_context(
-            q,
-            ctx,
-            lambda v: stringify_ident_path(project, v, family, ident),
-            project,
-            version,
-        ),
+        **get_layout_template_context(q, ctx, get_url_with_new_version, project, version),
         "searched_text": ident,
         "searched_ident": ident,
-        "symbol_exists": q.ident_exists(ident, family),
         "ident_url": stringify_ident_path(project, version, family, ident),
         # To remove the limit to a family
         "limit": FAMILIES[family].limit,
@@ -906,9 +924,30 @@ def generate_ident_page(
         "command": results.get_command(ident, family, directory),
     }
 
-    found = definitions or documentation or all_files
-    template = ctx.jinja_env.get_template("ident.html")
-    return (falcon.HTTP_OK if found else falcon.HTTP_NOT_FOUND, template.render(data))
+    return (falcon.HTTP_OK, ctx.jinja_env.get_template("ident.html").render(data))
+
+
+# Generates the page of an identifier, a file or a search that has nothing
+# get_url: URL of the same thing in another version
+# closest: names to suggest
+# args: for the template
+def generate_not_found_page(
+    ctx: RequestContext,
+    q: Query,
+    project: str,
+    version: str,
+    text: str,
+    get_url: Callable[[str], str],
+    closest: list[Suggestion],
+    **args,
+) -> str:
+    data = {
+        **get_layout_template_context(q, ctx, get_url, project, version),
+        "searched_text": text,
+        "closest": [(s.kind, s.name, get_suggestion_url(project, version, s)) for s in closest],
+        **args,
+    }
+    return ctx.jinja_env.get_template("not_found.html").render(data)
 
 
 # Returns the directory of a path with its slash, and the name

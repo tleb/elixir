@@ -82,7 +82,7 @@ def test_post(client):
 def test_unknown_identifier(client):
     result = get(client, "/testproj/v5.4/ident/SOME_NONEXISTENT_IDENTIFIER_XYZZY_PLUGH")
     assert result.headers["content-type"].startswith("text/html")
-    assert "<h2>Unknown identifier" in result.text
+    assert "Nothing named" in result.text
 
 
 def test_ident_query_documented_function(client):

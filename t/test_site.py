@@ -265,8 +265,8 @@ def test_compatible_strings_are_part_of_everything(client):
 
 def test_error_page_is_escaped(client):
     headers = {"Accept": "text/html", "Referer": 'http://a/"><script>alert(1)</script>'}
-    page = client.simulate_get("/linux/v6.0/source/none", headers=headers)
-    assert page.status_code == 404
+    page = client.simulate_get("/linux/v6.0/none", headers=headers)
+    assert page.status_code == 400
     assert "Go back" in page.text
     assert "<script>alert" not in page.text
 

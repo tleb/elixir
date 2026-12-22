@@ -1,0 +1,37 @@
+{% extends "layout.html" %}
+
+{% block title %}
+    {{ searched_text }} not found - {{ current_project|capitalize }} source code {{ current_tag }} - Bootlin Elixir Cross Referencer
+{% endblock %}
+
+{% block main %}
+<div class="lxrident">
+    <div class="ident-title">
+        <div>
+            <h1 class="not-found">Nothing named <span>{{ searched_text }}</span></h1>
+            <p class="muted">Searched the {{ 'files' if breadcrumb_urls is defined else 'identifiers and files' if not limit else 'identifiers' }} of {{ current_project }} {{ current_tag }}.</p>
+        </div>
+        {% if limit %}
+        <a class="limit" href="{{ unlimited_url }}" title="Search everything">{{ limit }} only <span class="icon-cross"></span></a>
+        {% endif %}
+    </div>
+
+    {% if closest %}
+    <h2>Closest names</h2>
+    <div class="suggestions">
+    {% for kind, name, url in closest %}
+        {% set directory, last = name|split_path %}
+        <a href="{{ url }}"><span class="kind kind-{{ kind }}">{{ kind }}</span><span class="name">{{ directory }}<strong>{{ last }}</strong></span></a>
+    {% endfor %}
+    </div>
+    {% endif %}
+
+    <p>
+    {% if in_other_version %}
+        It is defined in another version: pick one in the version menu above to look for it there.
+    {% else %}
+        It may exist in another version: pick one in the version menu above to look for it there.
+    {% endif %}
+    </p>
+</div>
+{% endblock %}

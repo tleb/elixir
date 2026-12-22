@@ -245,6 +245,32 @@ class Query:
         )
         return [FileSymbol(names[identid], type, line) for identid, type, line in rows]
 
+    # Returns the files whose name is spelled about the same as that of a path,
+    # those that are in similar directories first
+    def find_closest_files(self, version, path):
+        rows = self._execute(
+            """
+            WITH files AS MATERIALIZED (
+                SELECT filepath,
+                       jaro_similarity(lower(parse_filename(filepath, false, 'forward_slash')), ?)
+                           AS similarity
+                FROM version_objects WHERE versionid = ?),
+            best AS (SELECT similarity FROM files ORDER BY similarity DESC LIMIT 10)
+            SELECT filepath FROM files WHERE similarity >= (SELECT min(similarity) FROM best)
+            ORDER BY similarity DESC, jaro_similarity(filepath, ?) DESC, filepath
+            LIMIT 10""",
+            [path.rpartition("/")[2].lower(), self._versionid(version), path],
+        ).fetchall()
+        return [path for (path,) in rows]
+
+    # Number of characters to add, remove, replace or swap
+    def distances(self, text, names):
+        rows = self._execute(
+            "SELECT name, damerau_levenshtein(?, name) FROM (SELECT unnest(?::VARCHAR[]) AS name)",
+            [text, names],
+        ).fetchall()
+        return dict(rows)
+
     # Returns the contents (trees or blobs) of the specified directory
     # as (type, name, size, permissions) lists
     # Example: v3.1-rc10 /arch
@@ -340,6 +366,29 @@ class Query:
             ).fetchall()
         )
         return [name._replace(types=types[name.identid]) for name in names if name.identid in types]
+
+    # The same for names that are spelled about the same: with few different letters,
+    # among those that have the most trigrams of the text
+    def find_closest_idents(self, version, text, max_distance):
+        padded = "  " + text.lower()
+        trigrams = {padded[i : i + 3] for i in range(len(padded) - 2)}
+        # The rarest ones are enough, others are in up to a million names
+        rows = self._execute(
+            """
+            SELECT trigram FROM trigrams WHERE trigram IN (SELECT unnest(?::VARCHAR[]))
+            GROUP BY trigram ORDER BY count(*), trigram LIMIT 10""",
+            [list(trigrams)],
+        ).fetchall()
+        rows = self._execute(
+            """
+            SELECT rank FROM trigrams WHERE trigram IN (SELECT unnest(?::VARCHAR[]))
+            GROUP BY rank ORDER BY count(*) DESC, rank LIMIT 1000""",
+            [[trigram for (trigram,) in rows]],
+        ).fetchall()
+        names = self._names_by_rank([rank for (rank,) in rows])
+        distances = self.distances(text, [name.name for name in names])
+        close = [name for name in names if distances[name.name] <= max_distance]
+        return [(ident, distances[ident.name]) for ident in self.get_defined(version, close)]
 
     # Files and directories, those end with a slash, that match a text:
     # - as it is

@@ -5,6 +5,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 import os
+import re
 import subprocess
 
 import pytest
@@ -169,6 +170,36 @@ def test_batches(root, monkeypatch, batch):
     monkeypatch.setattr("elixir.search.FIRST_BATCH", batch)
     assert {key: best(*key) for key in expected} == expected
     query.close()
+
+
+def test_closest(client):
+    def closest(url):
+        page = client.simulate_get(url)
+        assert page.status_code == 404
+        assert "Nothing named" in page.text
+        return re.findall(r'<a href="/linux/v6.1/(.*?)"><span class="kind', page.text)
+
+    # Swapped, missing and different letters, also at the start
+    assert closest("/linux/v6.1/search?q=clk_prepaer")[0] == "ident/clk_prepare"
+    assert closest("/linux/v6.1/search?q=file_opertions") == ["ident/file_operations"]
+    assert closest("/linux/v6.1/ident/klk_prepare_enable") == ["ident/clk_prepare_enable"]
+    assert closest("/linux/v6.1/search?q=smp_procesor_id") == ["ident/smp_processor_id"]
+    assert closest("/linux/v6.1/search?q=nothing_like_this") == []
+    assert closest("/linux/v6.1/search?q=%3Cb%3E") == []
+
+    # Files that moved, those in similar directories first
+    assert closest("/linux/v6.1/source/mm/core/slub.c") == ["source/mm/slub.c"]
+    assert closest("/linux/v6.1/source/include/uapi/linux/fs.h") == [
+        "source/include/linux/fs.h",
+        "source/tools/include/fs.h",
+    ]
+    assert closest("/linux/v6.1/search?q=defconfgi")[0] == "source/arch/arm64/configs/defconfig"
+
+    # Crawlers find links to names of other versions: no slow search for those
+    page = client.simulate_get("/linux/v6.0/ident/sched")
+    assert page.status_code == 404
+    assert "defined in another version" in page.text
+    assert "Closest names" not in page.text
 
 
 def test_long_text(names):

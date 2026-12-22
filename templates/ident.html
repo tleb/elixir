@@ -70,24 +70,12 @@
         {% endif %}
         <div>
             <h1>{{ searched_ident }}</h1>
-            {% if definitions or documentation or all_file_count %}
             <p class="muted">{{ definition_count|count('definition') }}, {{ all_reference_count|count('reference') }} in {{ all_file_count|count('file') }}</p>
-            {% endif %}
         </div>
         {% if limit %}
         <a class="limit" href="{{ unlimited_url }}" title="Search everything">{{ limit }} only <span class="icon-cross"></span></a>
         {% endif %}
     </div>
-
-    {% if not (definitions or documentation or all_file_count) %}
-    <h2>Unknown identifier '{{ searched_ident }}'</h2>
-    {% if symbol_exists %}
-    <div id="error-details">
-        The '{{ searched_ident }}' symbol is defined in another version.
-        Elixir cannot efficiently tell where.
-    </div>
-    {% endif %}
-    {% else %}
 
     <h2>Definitions</h2>
     {% if definitions %}
@@ -151,7 +139,6 @@
     {% if next < file_count %}
     <a class="button more-files" rel="nofollow"
         href="{{ ident_url }}?{% if current_directory %}dir={{ current_directory|quote_param }}&{% endif %}offset={{ next }}">Show more files ({{ '{:,}'.format(file_count - next) }} left)</a>
-    {% endif %}
     {% endif %}
 </div>
 {% endblock %}

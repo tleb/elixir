@@ -751,6 +751,19 @@ details:not([open]) > :not(summary) {
   font-size: 1.8rem;
   overflow-wrap: anywhere;
 }
+.ident-title .not-found {
+  font-family: inherit;
+  font-size: 1.5rem;
+}
+.not-found span {
+  font-family: var(--mono);
+  font-weight: 400;
+}
+.lxrident .suggestions {
+  max-width: 712px;
+  margin-bottom: 1.5rem;
+  border-color: var(--border);
+}
 /* A search that is limited to some files, with the link that removes the limit */
 .limit {
   display: flex;

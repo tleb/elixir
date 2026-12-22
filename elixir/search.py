@@ -185,3 +185,29 @@ def search(q: Query, version: str, text: str) -> list[Suggestion]:
             found.update(_find_best(q, version, text, others))
 
     return sorted(found.values(), key=lambda s: (-s.score, len(s.name), s.name))[:MAX_SUGGESTIONS]
+
+
+# For names that do not exist: those with only a few different characters
+# idents: whether to look for identifiers, which takes longer than files
+def find_closest(q: Query, version: str, text: str, idents: bool = True) -> list[Suggestion]:
+    text = text.strip().strip("/")[:MAX_TEXT_LENGTH]
+    if len(text) < 3:
+        return []
+    found = []
+
+    if idents and validate_ident(text) is not None:
+        max_distance = max(2, len(text) // 4)
+        for ident, distance in q.find_closest_idents(version, text, max_distance):
+            suggestion = score_ident(text, ident)
+            score = math.log10(1 + ident.nrefs) / 3 - distance
+            found.append(suggestion._replace(score=score))
+
+    base = text.rpartition("/")[2]
+    paths = q.find_closest_files(version, text)
+    distances = q.distances(base.lower(), list({path.rpartition("/")[2].lower() for path in paths}))
+    for i, path in enumerate(paths):
+        distance = distances[path.rpartition("/")[2].lower()]
+        if distance <= max(1, len(base) // 4):
+            found.append(Suggestion(-distance - i / 100, "file", path))
+
+    return sorted(found, key=lambda s: (-s.score, s.name))[:MAX_SUGGESTIONS]
