@@ -1,0 +1,28 @@
+{% extends "layout.html" %}
+
+{% block title %}
+    Versions of {{ current_project|capitalize }} - Bootlin Elixir Cross Referencer
+{% endblock %}
+
+{% block main %}
+<h1 class="screenreader">Versions of {{ current_project }}</h1>
+{# script.js moves the list to the version menu of other pages #}
+<nav class="menu-panel version-list" aria-label="Versions">
+    <ul class="versions">
+    {% for entry in versions recursive %}
+        {% if entry is string %}
+        <li><a href="/{{ current_project }}/{{ entry|urlencode }}/source">{{ entry }}</a></li>
+        {% else %}
+        <li>
+            <details>
+                <summary>{{ entry[0] }}</summary>
+                <ul class="tree">
+                    {{ loop(entry[1]) }}
+                </ul>
+            </details>
+        </li>
+        {% endif %}
+    {% endfor %}
+    </ul>
+</nav>
+{% endblock %}

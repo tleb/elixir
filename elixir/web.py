@@ -21,7 +21,6 @@ import math
 import os
 import re
 from collections import namedtuple
-from collections.abc import Callable
 from typing import Any
 from urllib import parse
 
@@ -132,9 +131,6 @@ def get_error_page(req, resp, exception):
         project = exception.project
         version = exception.version
 
-        get_url_with_new_version = lambda v: stringify_source_path(project, v, "/")
-        versions = get_version_menu(query.version_menu, get_url_with_new_version, version)
-
         if version not in query.versions:
             # If details about current version are not available, make base links
             # point to latest.
@@ -145,7 +141,7 @@ def get_error_page(req, resp, exception):
             **template_ctx,
             "current_project": project,
             "current_tag": version,
-            "versions": versions,
+            "versionless_url": "source",
             "home_page_url": get_source_base_url(project, version),
             "source_base_url": get_source_base_url(project, version),
             "search_url": get_search_url(project, version),
@@ -340,11 +336,10 @@ class SearchResource:
         resp.status = falcon.HTTP_NOT_FOUND
         resp.text = generate_not_found_page(
             req.context,
-            query,
             project,
             version,
             text,
-            lambda v: f"{get_search_url(project, v)}?q={parse.quote_plus(text)}",
+            f"{get_search_url(project, version)}?q={parse.quote_plus(text)}",
             closest=find_closest(query, version, text),
             in_other_version=query.ident_exists(text, "A"),
         )
@@ -426,6 +421,23 @@ class IdentResource:
         )
 
 
+# Handles /{project}/versions, the contents of the version menu. It is not in each
+# page as Linux has thousands of versions
+class VersionsResource:
+    def on_get(self, req, resp, project: str):
+        query = req.context.queries.get(project)
+        if not query:
+            raise ElixirProjectError("Error", "Unknown project", status=falcon.HTTP_NOT_FOUND)
+
+        version = query.get_version_name("latest") or "latest"
+        url = get_source_base_url(project, version)
+        resp.content_type = falcon.MEDIA_HTML
+        resp.text = req.context.jinja_env.get_template("versions.html").render(
+            get_layout_template_context(req.context, url, project, version),
+            versions=query.version_menu,
+        )
+
+
 # Handles /{project}/{version} URL, without path
 class IncompleteURLRedirectResource:
     def on_get(self, req, resp, project: str, version: str = "latest"):
@@ -478,43 +490,17 @@ def get_projects(queries: dict[str, Query]) -> list[ProjectEntry]:
     return [ProjectEntry(p, f"/{p}/latest/source") for p in queries]
 
 
-# Entry of the version menu in the sidebar
-# Versions have a url, groups have entries
-MenuEntry = namedtuple("MenuEntry", "label, url, entries, active")
-
-
-# Prepares the menu of projects.version_menu() for the sidebar template
-# get_url: function that takes a version string and returns the URL
-#   for that version. Meaning of the URL can depend on the context
-# current_version: string with currently browsed version
-def get_version_menu(
-    menu: list, get_url: Callable[[str], str], current_version: str
-) -> list[MenuEntry]:
-    result = []
-    for entry in menu:
-        if isinstance(entry, str):
-            result.append(MenuEntry(entry, get_url(entry), None, entry == current_version))
-        else:
-            label, entries = entry
-            entries = get_version_menu(entries, get_url, current_version)
-            result.append(MenuEntry(label, None, entries, any(e.active for e in entries)))
-    return result
-
-
 # Returns template context used by the layout template
-# get_url_with_new_version: see get_url parameter of get_version_menu
+# url: URL of the page
 # project: name of the project
 # version: version of the project
 def get_layout_template_context(
-    q: Query,
-    ctx: RequestContext,
-    get_url_with_new_version: Callable[[str], str],
-    project: str,
-    version: str,
+    ctx: RequestContext, url: str, project: str, version: str
 ) -> dict[str, Any]:
     return {
         "projects": get_projects(ctx.queries),
-        "versions": get_version_menu(q.version_menu, get_url_with_new_version, version),
+        # Without the project and the version, ex: "source/mm/slub.c"
+        "versionless_url": url.split("/", 3)[3],
         "elixir_version_string": ctx.config.version_string,
         "elixir_repo_url": ctx.config.repo_url,
         "source_base_url": get_source_base_url(project, version),
@@ -780,11 +766,10 @@ def generate_source_page(
     else:
         page = generate_not_found_page(
             ctx,
-            q,
             project,
             version,
             path[1:],
-            lambda v: stringify_source_path(project, v, path),
+            stringify_source_path(project, version, path),
             closest=find_closest(q, version, path, idents=False),
             breadcrumb_urls=breadcrumb_urls,
         )
@@ -801,11 +786,11 @@ def generate_source_page(
     else:
         title_path = f"{path_split[-1]} - {'/'.join(path_split)} - "
 
-    get_url_with_new_version = lambda v: stringify_source_path(project, v, path)
-
     # Create template context
     data = {
-        **get_layout_template_context(q, ctx, get_url_with_new_version, project, version),
+        **get_layout_template_context(
+            ctx, stringify_source_path(project, version, path), project, version
+        ),
         "title_path": title_path,
         "path": path,
         "breadcrumb_urls": breadcrumb_urls,
@@ -888,7 +873,7 @@ def generate_ident_page(
 
     definitions = q.get_definitions(version, ident, family)
     all_files = q.get_references(version, ident, family)
-    get_url_with_new_version = lambda v: stringify_ident_path(project, v, family, ident)
+    url = stringify_ident_path(project, version, family, ident)
 
     if not (definitions or all_files or q.get_documentation(version, ident, family)):
         # Links lead to names of other versions, but not to unknown names: this
@@ -896,11 +881,10 @@ def generate_ident_page(
         in_other_version = q.ident_exists(ident, "A")
         page = generate_not_found_page(
             ctx,
-            q,
             project,
             version,
             ident,
-            get_url_with_new_version,
+            url,
             closest=[] if in_other_version else find_closest(q, version, ident),
             in_other_version=in_other_version,
             limit=FAMILIES[family].limit,
@@ -912,7 +896,7 @@ def generate_ident_page(
     page = files[offset : offset + results.FILES_PER_PAGE]
 
     data = {
-        **get_layout_template_context(q, ctx, get_url_with_new_version, project, version),
+        **get_layout_template_context(ctx, url, project, version),
         **get_results_context(q, project, version, family, ident, definitions, page, all_of=all_of),
         "searched_text": ident,
         # To remove the limit to a family
@@ -933,21 +917,20 @@ def generate_ident_page(
 
 
 # Generates the page of an identifier, a file or a search that has nothing
-# get_url: URL of the same thing in another version
+# url: URL of the page
 # closest: names to suggest
 # args: for the template
 def generate_not_found_page(
     ctx: RequestContext,
-    q: Query,
     project: str,
     version: str,
     text: str,
-    get_url: Callable[[str], str],
+    url: str,
     closest: list[Suggestion],
     **args,
 ) -> str:
     data = {
-        **get_layout_template_context(q, ctx, get_url, project, version),
+        **get_layout_template_context(ctx, url, project, version),
         "searched_text": text,
         "closest": [(s.kind, s.name, get_suggestion_url(project, version, s)) for s in closest],
         **args,
@@ -1045,6 +1028,7 @@ def get_application(root):
     app.add_route("/api/ident/{project:project}/{ident:ident}", ApiIdentGetterResource())
 
     app.add_route("/{project}", IncompleteURLRedirectResource())
+    app.add_route("/{project}/versions", VersionsResource())
     app.add_route("/{project}/{version}", IncompleteURLRedirectResource())
     app.add_route("/{project}/{version}/", IncompleteURLRedirectResource())
     app.add_route("/{project}/{version}/{family}", UnknownPathResource())

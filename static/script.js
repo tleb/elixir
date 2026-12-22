@@ -34,15 +34,52 @@ function filterResult(link, filter) {
   return result;
 }
 
+// Loads the list when the menu is opened. Its links lead to the root directory of
+// versions, make them lead to this page.
+function setupVersionMenu() {
+  const menu = document.querySelector('.version-menu');
+  menu?.addEventListener('toggle', async _ => {
+    const link = menu.querySelector('.all-versions');
+    if (!menu.open || link === null || link.classList.contains('loading')) {
+      return;
+    }
+    link.classList.add('loading');
+    const response = await fetch(link.href).catch(_ => null);
+    link.classList.remove('loading');
+    if (!response?.ok) {
+      return;
+    }
+
+    const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+    const versions = page.querySelector('.versions');
+    const current = menu.querySelector('summary').textContent;
+    for (const a of versions.querySelectorAll('a')) {
+      a.href = a.getAttribute('href').replace(/source$/, _ => menu.dataset.page);
+      if (a.textContent === current) {
+        a.setAttribute('aria-current', 'true');
+        for (let el = a.closest('details'); el; el = el.parentElement.closest('details')) {
+          el.open = true;
+        }
+      }
+    }
+    link.replaceWith(versions);
+    // The filter may already have a text
+    menu.querySelector('.filter input').dispatchEvent(new Event('input'));
+  });
+}
+
 function setupVersionsFilter() {
   const input = document.querySelector('.version-menu .filter input');
   if (input === null) {
     return;
   }
   const results = document.querySelector('.filter-results');
-  const versions = document.querySelector('.versions');
 
   input.addEventListener('input', _ => {
+    const versions = document.querySelector('.version-menu .versions');
+    if (versions === null) {
+      return;
+    }
     const filter = input.value.trim().toLowerCase();
     versions.classList.toggle('hide', filter !== '');
     results.replaceChildren();
@@ -450,6 +487,7 @@ document.addEventListener('DOMContentLoaded', _ => {
   updateMessageBanner();
 
   setupMenus();
+  setupVersionMenu();
   setupVersionsFilter();
   setupHeader();
 

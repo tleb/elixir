@@ -72,12 +72,6 @@ def links(url, text):
     return {u for u in urls if u.startswith("/") and "?ui=" not in u}
 
 
-def split_menu(text):
-    before, rest = text.split('<ul class="versions">')
-    menu, after = rest.split("</nav>", 1)
-    return before + after, menu
-
-
 @pytest.fixture(scope="module")
 def tree(history_dir):
     """(tag, path) of the files and directories that are shown -> content of
@@ -106,17 +100,12 @@ def source_url(tag, path):
 
 
 def test_links(pages):
-    """Only the menu can link to pages that do not exist: files and identifiers
-    that are not in the other versions"""
     for url, page in pages.items():
         if not is_html(page):
             continue
-        content, menu = split_menu(page.text)
-        for link in links(url, content):
+        for link in links(url, page.text):
             expected = (404,) if link in LATE_IDENTS else (200, 302)
             assert pages[link].status_code in expected, (url, link)
-        for link in links(url, menu):
-            assert pages[link].status_code in (200, 404), (url, link)
 
 
 def test_files(pages, tree):
@@ -245,13 +234,12 @@ def test_definitions_are_sorted_by_path(pages):
     assert paths == ["a.c", "copy/lib.c", "lib.c"]
 
 
-def test_current_version_in_menu(pages):
+def test_version_menu(pages):
     for url, page in pages.items():
-        if is_html(page):
-            active = re.findall(
-                r'<li class="li-link level-\d active">\s*<a [^>]*>(.*?)<', page.text
-            )
-            assert active == [url.split("/")[2]], url
+        if is_html(page) and url != "/linux/versions":
+            _, _, version, versionless_url = url.split("/", 3)
+            assert f'data-page="{versionless_url.partition("?")[0]}"' in page.text, url
+            assert f'<summary class="icon-tag">{version}</summary>' in page.text, url
 
 
 def test_compatible_strings_are_part_of_everything(client):

@@ -72,9 +72,9 @@ class Site:
         assert response.status_code in (301, 302), response.status
         return response.headers["location"]
 
-    def sidebar(self, path):
+    def menu(self, project):
         """The version menu, as indented text"""
-        response = self.get(path)
+        response = self.get(f"/{project}/versions")
         assert response.status_code == 200, response.status
         menu = response.text.split('<ul class="versions">')[1].split("</nav>")[0]
         lines = []
@@ -209,7 +209,7 @@ def test_menu(site):
         ["v4.5.0", "v4.5.0-rc1", "v4.10.0", "v4.10.0-rc1", "v3.7.0", "v3.7.1", "v9.0.0"],
         indexed=["v4.5.0", "v4.5.0-rc1", "v4.10.0", "v4.10.0-rc1", "v3.7.0", "v3.7.1"],
     )
-    assert site.sidebar("/zephyr/v4.5.0/source") == [
+    assert site.menu("zephyr") == [
         "v4",
         "  v4.10",
         "    v4.10.0",
@@ -237,7 +237,7 @@ def test_menu_groups_by_name(site):
             "arm_cca_v0.1",
         ],
     )
-    assert site.sidebar("/arm-trusted-firmware/v2.14.0/source") == [
+    assert site.menu("arm-trusted-firmware") == [
         "v2",
         "  v2.14",
         "    lts-v2.14.10",
@@ -249,7 +249,7 @@ def test_menu_groups_by_name(site):
 
 def test_menu_hides_duplicates(site):
     site.add_project("qemu", ["v0.10.1", "v0.10.2", "release_0_10_2", "initial"])
-    assert site.sidebar("/qemu/v0.10.2/source") == [
+    assert site.menu("qemu") == [
         "v0",
         "  v0.10",
         "    v0.10.2",
@@ -259,7 +259,7 @@ def test_menu_hides_duplicates(site):
 
 def test_menu_single_version_is_a_link(site):
     site.add_project("ofono", ["2.19", "2.18", "1.34"])
-    assert site.sidebar("/ofono/2.18/source") == [
+    assert site.menu("ofono") == [
         "2",
         "  2.19",
         "  2.18",
@@ -272,7 +272,7 @@ def test_menu_linux_2_6_has_one_more_level(site):
     tags = [f"v2.6.{i}" for i in range(40)]
     tags += [f"v2.6.{i}.{j}" for i in (32, 35) for j in range(1, 40)]
     site.add_project("linux", tags + ["v4.4", "v4.4.302"])
-    menu = site.sidebar("/linux/v4.4/source")
+    menu = site.menu("linux")
     assert menu[:6] == [
         "v4",
         "  v4.4",

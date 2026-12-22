@@ -9,8 +9,8 @@
             </ul>
         </nav>
     </details>
-    {% if versions is defined %}
-    <details class="menu version-menu">
+    {% if current_tag is defined %}
+    <details class="menu version-menu" data-page="{{ versionless_url }}">
         <summary class="icon-tag">{{ current_tag }}</summary>
         <div class="menu-panel">
             <div class="filter visible-if-js">
@@ -18,24 +18,8 @@
                 <span class="icon-filter"></span>
             </div>
             <nav aria-label="Versions">
-                <ul class="versions">
-                {% for entry in versions recursive %}
-                    {% if entry.entries is none %}
-                    <li class="li-link level-{{ loop.depth }} {{ 'active' if entry.active else '' }}">
-                        <a href="{{ entry.url }}">{{ entry.label }}</a>
-                    </li>
-                    {% else %}
-                    <li class="level-{{ loop.depth }}">
-                        <details {{ 'open' if entry.active else '' }}>
-                            <summary>{{ entry.label }}</summary>
-                            <ul class="tree">
-                                {{ loop(entry.entries) }}
-                            </ul>
-                        </details>
-                    </li>
-                    {% endif %}
-                {% endfor %}
-                </ul>
+                {# Replaced by the list of this page when the menu is opened #}
+                <a class="all-versions" href="/{{ current_project }}/versions" rel="nofollow">All versions</a>
                 <div class="filter-results"></div>
             </nav>
         </div>

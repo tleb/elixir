@@ -243,7 +243,7 @@ main:focus {
 
 /* Menus of projects and versions */
 /* Browsers do not show it, but Firefox still computes the style of thousands of
- * versions on each change of zoom level */
+ * versions on each change of zoom level, once they are loaded */
 details:not([open]) > :not(summary) {
   display: none;
 }
@@ -302,6 +302,14 @@ details:not([open]) > :not(summary) {
   overflow-y: auto;
 }
 
+/* The same list as a page */
+.version-list {
+  position: static;
+  width: auto;
+  max-height: none;
+  box-shadow: none;
+}
+
 /* Black lists of links, those with .tree have the lines of a tree */
 .menu-panel ul,
 .sidebar ul {
@@ -329,13 +337,11 @@ details:not([open]) > :not(summary) {
   color: #fff;
   text-decoration: none;
 }
-.menu-panel .active > a,
 .menu-panel a[aria-current],
 .sidebar li a[aria-current] {
   background: var(--dark-active);
   color: #fff;
 }
-.menu-panel .active > a,
 .menu-panel a[aria-current] {
   font-weight: 700;
 }
