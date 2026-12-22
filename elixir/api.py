@@ -54,7 +54,7 @@ class ApiIdentGetterResource:
         resp.status = falcon.HTTP_200
         resp.content_type = falcon.MEDIA_JSON
         resp.media = {
-            "definitions": [symbol_to_json(sym, family != "B") for sym in definitions],
+            "definitions": [symbol_to_json(sym, sym.type != "compatible") for sym in definitions],
             "references": [symbol_to_json(sym) for sym in references],
             "documentations": [symbol_to_json(sym) for sym in documentation],
         }

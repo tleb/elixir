@@ -67,6 +67,14 @@ class FileSymbol(NamedTuple):
     line: int
 
 
+# One symbol per file, from a list that can have several, sorted by path
+def merge_files(symbols):
+    lines = {}
+    for symbol in symbols:
+        lines.setdefault(symbol.path, set()).update(symbol.lines)
+    return [SymbolInstance(path, sorted(lines[path])) for path in sorted(lines)]
+
+
 # Opens the projects of root that have a database, ex: "/srv/elixir-data/".
 # New databases are only used after a restart.
 def open_queries(root):
@@ -258,6 +266,7 @@ class Query:
         return [name for (name,) in rows]
 
     # Returns the id of a name that has a definition, in any version, or None
+    # Compatible strings are not definitions for the families that do not show them
     def _identid(self, ident, family):
         row = self._execute(
             "SELECT identid, has_def, has_comp FROM idents WHERE name = ?", [ident]
@@ -265,7 +274,9 @@ class Query:
         if row is None:
             return None
         identid, has_def, has_comp = row
-        return identid if (has_comp if family == "B" else has_def) else None
+        family = FAMILIES[family]
+        found = family.defs and has_def or family.compatibles and has_comp
+        return identid if found else None
 
     # Whether a name is defined in any version
     def ident_exists(self, ident, family):
@@ -290,8 +301,9 @@ class Query:
 
     # One symbol per definition, or per file for compatible strings
     def get_definitions(self, version, ident, family):
-        if family == "B":
-            return self._compatibles(version, ident, "C", "compatible")
+        compatibles = []
+        if FAMILIES[family].compatibles:
+            compatibles = self._compatibles(version, ident, "C", "compatible")
         rows = self._execute(
             """
             SELECT vo.filepath, [d.defline], d.deftype
@@ -308,13 +320,14 @@ class Query:
                 FAMILIES[family].c_macros,
             ],
         ).fetchall()
-        return [SymbolInstance(*row) for row in rows]
+        return [SymbolInstance(*row) for row in rows] + compatibles
 
     # One symbol per file
     def get_references(self, version, ident, family):
-        if family == "B":
-            return self._compatibles(version, ident, "D")
-        return self._symbols(
+        compatibles = []
+        if FAMILIES[family].compatibles:
+            compatibles = self._compatibles(version, ident, "D")
+        references = self._symbols(
             """
             SELECT vo.filepath, r.reflines
             FROM refs r JOIN version_objects vo ON vo.versionid = ? AND vo.blobid = r.blobid
@@ -326,6 +339,7 @@ class Query:
                 list(FAMILIES[family].refs),
             ],
         )
+        return merge_files(references + compatibles) if compatibles else references
 
     # One symbol per file
     def get_documentation(self, version, ident, family):
@@ -333,7 +347,12 @@ class Query:
             """
             SELECT vo.filepath, list(d.line ORDER BY d.line)
             FROM docs d JOIN version_objects vo ON vo.versionid = ? AND vo.blobid = d.blobid
-            WHERE d.identid = ? AND (d.family = 'B') = ?
+            WHERE d.identid = ? AND (d.family = 'B' AND ? OR d.family <> 'B' AND ?)
             GROUP BY vo.filepath ORDER BY vo.filepath""",
-            [self._versionid(version), self._identid(ident, family), family == "B"],
+            [
+                self._versionid(version),
+                self._identid(ident, family),
+                FAMILIES[family].compatibles,
+                bool(FAMILIES[family].defs),
+            ],
         )

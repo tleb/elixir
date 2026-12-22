@@ -32,16 +32,20 @@ class Family(NamedTuple):
     refs: tuple[str, ...] = ()
     # C macros are links and are shown too
     c_macros: bool = False
+    # Compatible strings are shown: defined in C files, used in devicetrees and
+    # documented in the bindings
+    compatibles: bool = False
 
 
-# Of files and searches. A and B are only for searches: compatible strings (B)
-# are defined in C files, used in devicetrees and documented in the bindings.
+# Of files and searches. A and B are only for searches.
 FAMILIES = {
-    "A": Family("All symbols", defs=("C", "D", "K", "M"), refs=("C", "D", "K", "M")),
+    "A": Family(
+        "All symbols", defs=("C", "D", "K", "M"), refs=("C", "D", "K", "M"), compatibles=True
+    ),
     "C": Family("C/CPP/ASM", bit=1, links=("C", "K"), defs=("C",), refs=("C",)),
     "K": Family("Kconfig", bit=4, links=("K",), defs=("K",), refs=("C", "K", "M")),
     "D": Family("Devicetree", bit=2, links=("D",), defs=("D",), refs=("D",), c_macros=True),
-    "B": Family("DT compatible"),
+    "B": Family("DT compatible", compatibles=True),
     "M": Family(None, bit=8, links=("K",), defs=("M",)),
 }
 

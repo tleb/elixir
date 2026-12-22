@@ -249,6 +249,16 @@ def test_current_version_in_menu(pages):
             assert active == [url.split("/")[2]], url
 
 
+def test_compatible_strings_are_part_of_everything(client):
+    def search(family):
+        params = {"version": "v6.2", "family": family}
+        return client.simulate_get("/api/ident/linux/acme,led", params=params).json
+
+    assert search("A") == search("B")
+    assert all(search("A").values())
+    assert not any(search("C").values())
+
+
 def test_autocomplete(client):
     def complete(prefix, family):
         return client.simulate_get("/acp", params={"p": "linux", "q": prefix, "f": family}).json
