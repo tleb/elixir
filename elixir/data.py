@@ -23,6 +23,9 @@ they are sorted. Only defs has one, to find the definitions of a file. New rows 
 to <table>_stage, then compact() writes everything, sorted, to a new file.
 <table>_all has both.
 
+trigrams is an index of the names, to find those that contain a text: "clk_get" is
+in names that have "clk", "k_g", "_ge" and "get".
+
 One process can have a database open for writing, or many for reading. The
 others get a duckdb.IOException.
 """
@@ -88,7 +91,13 @@ def connect_rw(path, threads=2, memory_limit="512MB"):
             macro_fams SMALLINT,
             has_def    BOOLEAN NOT NULL DEFAULT false,
             has_comp   BOOLEAN NOT NULL DEFAULT false,
-            nrefs      INTEGER NOT NULL DEFAULT 0
+            nrefs      INTEGER NOT NULL DEFAULT 0,
+            rank       INTEGER -- 0 has the most references
+        );
+        -- Of names in lower case, after two spaces: "  c" is in those that start with c
+        CREATE TABLE IF NOT EXISTS trigrams (
+            trigram VARCHAR NOT NULL,
+            rank    INTEGER NOT NULL
         );
 
         CREATE TABLE IF NOT EXISTS version_objects (
@@ -183,7 +192,8 @@ def compact(src, dst, threads=2, memory_limit="512MB"):
             INSERT INTO idents
             SELECT i.identid, i.name, f.def_fams, f.macro_fams,
                    coalesce(f.has_def, false), coalesce(f.has_comp, false),
-                   coalesce(r.nrefs, 0) + coalesce(f.ncomps, 0)
+                   coalesce(r.nrefs, 0) + coalesce(f.ncomps, 0) AS n,
+                   row_number() OVER (ORDER BY n DESC, name) - 1
             FROM src.idents i LEFT JOIN f USING (identid) LEFT JOIN r USING (identid)
             ORDER BY name
             """,
@@ -196,7 +206,14 @@ def compact(src, dst, threads=2, memory_limit="512MB"):
             INSERT INTO defs            FROM src.defs_all            ORDER BY identid, blobid, defline, family, deftype;
             INSERT INTO refs            FROM src.refs_all            ORDER BY identid, blobid, family;
             INSERT INTO docs            FROM src.docs_all            ORDER BY identid, blobid, line, family;
+            INSERT INTO trigrams
+            SELECT DISTINCT substr(name, i, 3) AS trigram, rank
+            FROM (SELECT rank, name, unnest(range(1, length(name) - 1)) AS i
+                  FROM (SELECT rank, '  ' || lower(name) AS name FROM idents
+                        WHERE has_def OR has_comp))
+            ORDER BY trigram, rank;
             CREATE INDEX idx_idents_name ON idents(name);
+            CREATE INDEX idx_idents_rank ON idents(rank);
             CREATE INDEX idx_defs_blobid ON defs(blobid);
             DETACH src;
             CHECKPOINT;

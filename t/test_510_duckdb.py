@@ -46,7 +46,7 @@ def test_invariants(tmp_path):
     conn = data.connect_rw(db)
     insert(conn, "blobs", [(0, b"a" * 20)])
     insert(conn, "versions", [(0, "v1.0", None)])
-    insert(conn, "idents", [(0, "used", None, None, False, False, 0)])
+    insert(conn, "idents", [(0, "used", None, None, False, False, 0, None)])
     insert(conn, "version_objects", [(0, 0, "a.c")])
     insert(conn, "defs", [(0, 0, 1, "function", "C")])
     insert(conn, "refs", [(0, 0, [2], "C")])
@@ -57,7 +57,7 @@ def test_invariants(tmp_path):
 
     insert(conn, "blobs", [(2, b"a" * 20)])
     insert(conn, "versions", [(3, "v2.0", None)])
-    insert(conn, "idents", [(4, "used", None, None, False, False, 0)])
+    insert(conn, "idents", [(4, "used", None, None, False, False, 0, None)])
     insert(conn, "version_objects", [(9, 0, "a.c"), (0, 9, "a.c")])
     insert(conn, "defs", [(4, 0, 1, "compatible", "C"), (9, 0, 1, "function", "C")])
     insert(conn, "defs", [(0, 9, 1, "function", "C")] * 2)
@@ -93,11 +93,11 @@ def test_compact_derives_ident_columns(tmp_path):
         conn,
         "idents",
         [
-            (0, "u32", 15, 15, False, True, 0),
-            (1, "FOO", None, None, False, False, 0),
-            (2, "compat_only", 1, 0, True, False, 0),
-            (3, "unknown_type", None, None, False, False, 0),
-            (4, "no_defs", 1, 1, True, True, 0),
+            (0, "u32", 15, 15, False, True, 0, None),
+            (1, "FOO", None, None, False, False, 0, None),
+            (2, "compat_only", 1, 0, True, False, 0, None),
+            (3, "unknown_type", None, None, False, False, 0, None),
+            (4, "no_defs", 1, 1, True, True, 0, None),
         ],
     )
     insert(
@@ -115,14 +115,16 @@ def test_compact_derives_ident_columns(tmp_path):
     insert(conn, "refs", [(0, 0, [7], "C"), (0, 0, [8, 9], "D"), (1, 0, [9], "C")])
     conn = compact(conn, db)
     rows = conn.execute("FROM idents ORDER BY identid").fetchall()
+    trigrams = conn.execute("SELECT trigram FROM trigrams WHERE rank < 2 ORDER BY ALL").fetchall()
     conn.close()
+    assert [t for (t,) in trigrams] == ["  f", "  u", " fo", " u3", "foo", "u32"]
     c, d, k = FAMILIES["C"].bit, FAMILIES["D"].bit, FAMILIES["K"].bit
     assert rows == [
-        (0, "u32", c | d, 0, True, False, 3),
-        (1, "FOO", c | k, k, True, False, 1),
-        (2, "compat_only", None, None, False, True, 1),
-        (3, "unknown_type", None, None, True, False, 0),
-        (4, "no_defs", None, None, False, False, 0),
+        (0, "u32", c | d, 0, True, False, 3, 0),
+        (1, "FOO", c | k, k, True, False, 1, 1),
+        (2, "compat_only", None, None, False, True, 1, 2),
+        (3, "unknown_type", None, None, True, False, 0, 4),
+        (4, "no_defs", None, None, False, False, 0, 3),
     ]
 
 
@@ -141,12 +143,12 @@ def test_query_hot_paths_use_idents_flags(tmp_path):
         "idents",
         [
             # (identid, name, def_fams, macro_fams, has_def, has_comp, nrefs)
-            (0, "real_c", FAMILIES["C"].bit, 0, True, False, 0),
-            (1, "real_k", FAMILIES["K"].bit, 0, True, False, 0),
-            (2, "macro_c", FAMILIES["C"].bit, FAMILIES["C"].bit, True, False, 0),
-            (3, "vendor,thing", None, None, False, True, 0),
-            (4, "ghost_only", None, None, True, False, 0),
-            (5, "both", FAMILIES["C"].bit, 0, True, True, 0),
+            (0, "real_c", FAMILIES["C"].bit, 0, True, False, 0, None),
+            (1, "real_k", FAMILIES["K"].bit, 0, True, False, 0, None),
+            (2, "macro_c", FAMILIES["C"].bit, FAMILIES["C"].bit, True, False, 0, None),
+            (3, "vendor,thing", None, None, False, True, 0, None),
+            (4, "ghost_only", None, None, True, False, 0, None),
+            (5, "both", FAMILIES["C"].bit, 0, True, True, 0, None),
         ],
     )
     conn.close()
@@ -187,7 +189,7 @@ def test_compact_sorts_idents_by_name_and_recreates_index(tmp_path):
         conn,
         "idents",
         [
-            (i, name, None, None, i % 2 == 0, i % 2 == 1, 0)
+            (i, name, None, None, i % 2 == 0, i % 2 == 1, 0, None)
             for i, name in enumerate(["zz", "aa", "mm"])
         ],
     )
@@ -228,7 +230,7 @@ def test_compact_merges_and_clusters(tmp_path):
     insert(
         conn,
         "idents",
-        [(i, f"i{i}", None, None, False, False, 0) for i in range(4)],
+        [(i, f"i{i}", None, None, False, False, 0, None) for i in range(4)],
     )
     rows = [(3 - i, i % 4, [i], "C") for i in range(40)]  # identid descending
     insert(conn, "refs", rows)
