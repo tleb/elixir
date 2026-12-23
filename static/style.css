@@ -133,6 +133,8 @@ main:focus {
 .header {
   flex: none;
   display: flex;
+  position: relative;
+  z-index: 21;  /* its menu is above the topbar */
   align-items: center;
   gap: 0.4rem 1.4rem;
   min-height: 58px;
@@ -157,6 +159,9 @@ main:focus {
   font-size: 0.9rem;
   font-weight: 700;
 }
+.header-panel {
+  display: contents;
+}
 .nav-links {
   flex: none;
   display: flex;
@@ -176,6 +181,12 @@ main:focus {
 }
 .open-nav {
   display: none;
+  order: 2;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  margin-right: -10px;  /* the icon is aligned with the rest of the page */
+  padding: 0;
   border: 0 none;
   background: transparent;
   color: #fff;
@@ -189,6 +200,11 @@ main:focus {
   align-self: stretch;
   margin: -0.4rem 0;
   background: url('/static/img/2penguins.svg') no-repeat left 3px / 130px;
+}
+/* They continue behind the banner */
+.js .header::after {
+  min-width: 130px;
+  margin-right: calc(-1.4rem - 130px);
 }
 .message-banner {
   order: 1;
@@ -205,16 +221,23 @@ main:focus {
 .message-banner:hover {
   text-decoration: none;
 }
+/* The subtitle goes to a second line, which is hidden, when it does not fit */
+.message-banner .message {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 0.6rem;
+  height: 1.2em;
+}
 .message-banner span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .message-banner .title {
+  max-width: 100%;
   font-weight: 700;
 }
 .message-banner .subtitle {
-  flex-shrink: 10;
   color: var(--muted);
 }
 .message-banner .action {
@@ -234,8 +257,6 @@ main:focus {
 .topbar {
   flex: none;
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
   position: relative;
   z-index: 20;
   background: var(--bar);
@@ -255,8 +276,10 @@ details:not([open]) > :not(summary) {
   display: flex;
   align-items: center;
   gap: 0.6rem;
-  height: 52px;
+  height: 100%;
+  min-height: 52px;
   padding: 0 0.9rem;
+  white-space: nowrap;
   background: #222;
   font-family: var(--mono);
   cursor: pointer;
@@ -418,11 +441,12 @@ details:not([open]) > :not(summary) {
 
 .search {
   flex: 0 1 560px;
+  align-self: center;
   display: flex;
   position: relative;
-  min-width: 0;
+  min-width: 320px;
   height: 38px;
-  margin: 7px 10px 7px auto;
+  margin: 7px 0.9rem 7px auto;
 }
 .search input,
 .search button {
@@ -1310,23 +1334,67 @@ span[id^='codeline-'].line-highlight {
 
 /* === Small screens ======================================================== */
 
-@media (max-width: 1000px) {
-  .header {
-    flex-wrap: wrap;
-  }
-  .open-nav {
-    display: block;
-    order: -1;
-  }
-  .js .header:not(.nav-open) .nav-links,
-  .js .header:not(.nav-open) .message-banner {
+@media (max-width: 1450px) {
+  .site-name span {
     display: none;
   }
-  .nav-links,
-  .message-banner {
-    order: 2;
+}
+
+/* The links are in a menu, like those of projects and versions */
+@media (max-width: 1200px) {
+  .js .open-nav {
+    display: block;
   }
-  .nav-links {
+  .js .nav-links {
+    display: none;
+    position: absolute;
+    top: 100%;
+    right: 0;
+    flex-direction: column;
+    gap: 0;
+    width: 270px;
+    padding: 0.5rem;
+    border-radius: 0;
+    background: var(--dark);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, .4);
+    font-size: 1rem;
+    text-transform: none;
+  }
+  .js .nav-open .nav-links {
+    display: flex;
+  }
+  .js .nav-links a {
+    padding: 0.75rem 0.5rem;
+    border-radius: 3px;
+    color: #fff;
+  }
+  .js .nav-links a:hover {
+    background: var(--dark-hover);
+    text-decoration: none;
+  }
+  .nav-open .open-nav {
+    background: var(--dark-blue);
+  }
+}
+
+@media (max-width: 1000px) {
+  .no-js .header {
+    flex-wrap: wrap;
+  }
+  .no-js .nav-links {
+    flex-shrink: 1;
+  }
+  /* The path has its own line. The search box too, if it does not fit after the menus */
+  .topbar {
+    flex-wrap: wrap;
+  }
+  .search {
+    flex: 1000 1 300px;
+    min-width: 0;
+    margin-left: 0.9rem;
+  }
+  .path {
+    order: 1;
     width: 100%;
   }
   /* The sidebar is above the page, and closed when a page opens */
@@ -1350,8 +1418,33 @@ span[id^='codeline-'].line-highlight {
 }
 
 @media (max-width: 748px) {
-  .site-name span {
+  /* The banner is in the menu */
+  .js .header::after {
+    min-width: 0;
+    margin-right: -1.4rem;
+  }
+  .js .header-panel {
     display: none;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    padding: 0.5rem;
+    background: var(--dark);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, .4);
+  }
+  .js .nav-open .header-panel {
+    display: block;
+  }
+  .js .nav-open .nav-links {
+    position: static;
+    width: auto;
+    padding: 0 0 0.5rem;
+    box-shadow: none;
+  }
+  .message-banner {
+    justify-content: space-between;
+    min-height: 44px;
   }
   .menu {
     flex: 1 1 auto;
@@ -1362,7 +1455,7 @@ span[id^='codeline-'].line-highlight {
     flex-grow: 0;
   }
   .menu > summary {
-    height: 44px;
+    min-height: 44px;
   }
   .project-menu > summary {
     justify-content: space-between;
@@ -1371,15 +1464,8 @@ span[id^='codeline-'].line-highlight {
     right: 0;
     width: auto;
   }
-  .path {
-    order: 1;
-    width: 100%;
-  }
   .search {
-    order: 2;
-    flex: 1 1 100%;
     height: 44px;
-    margin: 0.5rem 1rem;
   }
   .search .suggestions a::after {
     display: none;
@@ -1391,6 +1477,13 @@ span[id^='codeline-'].line-highlight {
   /* iOS zooms in on inputs that are smaller than 16px */
   .filter input {
     font-size: 1rem;
+  }
+}
+
+/* Not enough space for the penguins */
+@media (max-width: 380px) {
+  .header::after {
+    background: none;
   }
 }
 

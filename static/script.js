@@ -106,8 +106,21 @@ function setupVersionsFilter() {
 function setupHeader() {
   const header = document.querySelector('.header');
   const button = document.querySelector('.open-nav');
-  button.addEventListener('click', _ => {
-    button.setAttribute('aria-expanded', header.classList.toggle('nav-open'));
+  const toggle = open => {
+    header.classList.toggle('nav-open', open);
+    button.setAttribute('aria-expanded', open);
+  };
+  button.addEventListener('click', _ => toggle(!header.classList.contains('nav-open')));
+  document.addEventListener('click', e => {
+    if (!header.contains(e.target)) {
+      toggle(false);
+    }
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && header.classList.contains('nav-open')) {
+      toggle(false);
+      button.focus();
+    }
   });
 }
 
