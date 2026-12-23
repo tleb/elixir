@@ -53,7 +53,7 @@ RUN mkdir -p /srv/elixir-data/
 COPY ./docker/000-default.conf /etc/apache2/sites-available/000-default.conf
 COPY ./docker/gitconfig /etc/gitconfig
 
-RUN a2enmod rewrite headers proxy proxy_http
+RUN a2enmod rewrite
 
 # Installed in editable mode: templates/ and static/ are next to elixir/
 COPY . /usr/local/elixir/
