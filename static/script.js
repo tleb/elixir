@@ -341,6 +341,14 @@ function setupSidebarFilter() {
       section.style.setProperty('--entries', shown);
     }
   });
+  // Enter opens the first match
+  input?.addEventListener('keydown', e => {
+    const filter = input.value.trim().toLowerCase();
+    if (e.key === 'Enter' && !e.isComposing && filter) {
+      sections.flatMap(section => Array.from(section.querySelectorAll('li a')))
+        .find(link => matches(link, filter))?.click();
+    }
+  });
 }
 
 // Highlights the symbol that is at the top of the page, where links to lines
