@@ -213,7 +213,7 @@ main:focus {
   align-items: center;
   gap: 0.6rem;
   min-width: 0;
-  padding: 0.3rem 0.4rem 0.3rem 0.75rem;
+  padding: 0.3rem 0.75rem;
   border-radius: 6px;
   background: #fff;
   color: var(--text);
@@ -222,7 +222,8 @@ main:focus {
 .message-banner:hover {
   text-decoration: none;
 }
-/* The subtitle goes to a second line, which is hidden, when it does not fit */
+/* The subtitle is cut when it does not fit. It goes to a second line, which is
+ * hidden, when there is only space for a few letters. */
 .message-banner .message {
   display: flex;
   flex-wrap: wrap;
@@ -239,10 +240,12 @@ main:focus {
   font-weight: 700;
 }
 .message-banner .subtitle {
+  flex: 1 1 4.5rem;
   color: var(--muted);
 }
 .message-banner .action {
   flex: none;
+  margin-right: -0.35rem;
   padding: 0.15rem 0.6rem;
   border-radius: 4px;
   background: var(--orange);
