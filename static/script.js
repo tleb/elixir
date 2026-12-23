@@ -418,7 +418,7 @@ async function showMore(link) {
   const page = await fetchPage(link.href).catch(_ => null);
   link.classList.remove('loading');
   if (!link.isConnected) {
-    // Another type or directory was selected
+    // Another directory was selected
   } else if (page === null) {
     location.href = link.href;
   } else {
@@ -429,58 +429,51 @@ async function showMore(link) {
   }
 }
 
-// Parts of the page of an identifier, with the parameters of the URL they depend on
-const RESULTS = {
-  '.definitions': ['type', 'type_offset'],
-  '.references': ['dir', 'offset'],
-};
-
-// Shows the type or the directory selected in the sidebar, which keeps its filter
+// Shows the references of the directory selected in the sidebar, which keeps its filter
 // and position. Only replaces the part of the page that changes.
 function setupResults() {
   if (document.querySelector('.references') === null) {
     return;
   }
-  const links = Array.from(document.querySelectorAll('.types a, .directories a'));
-  let shown = new URLSearchParams(location.search);
+  // Not the hash, that is for definitions
+  const getShown = _ => {
+    const params = new URLSearchParams(location.search);
+    return `${params.get('dir')} ${params.get('offset')}`;
+  };
+  const links = Array.from(document.querySelectorAll('.directories a'));
+  let shown = getShown();
   let controller;
 
-  const show = async url => {
-    const params = new URL(url).searchParams;
-    const parts = Object.keys(RESULTS)
-      .filter(part => RESULTS[part].some(name => params.get(name) !== shown.get(name)));
+  const show = async _ => {
+    const wanted = getShown();
+    const references = document.querySelector('.references');
     controller?.abort();
     controller = new AbortController();
     const {signal} = controller;
-    for (const part of Object.keys(RESULTS)) {
-      document.querySelector(part).classList.toggle('loading', parts.includes(part));
-    }
-    if (parts.length === 0) {
+    references.classList.toggle('loading', wanted !== shown);
+    if (wanted === shown) {
       return;
     }
 
     try {
-      const page = await fetchPage(url, signal);
-      // The page has the same links, that keep the other parameters of its URL
-      page.querySelectorAll('.types a, .directories a').forEach((link, i) => {
-        links[i].href = link.getAttribute('href');
+      const page = await fetchPage(location.href, signal);
+      page.querySelectorAll('.directories a').forEach((link, i) => {
         links[i].ariaCurrent = link.ariaCurrent;
       });
-      for (const part of parts) {
-        document.querySelector(part).replaceWith(page.querySelector(part));
-      }
-      shown = params;
-      document.querySelector(parts[0]).scrollIntoView();
+      const next = page.querySelector('.references');
+      references.replaceWith(next);
+      shown = wanted;
+      next.scrollIntoView();
     } catch {
       if (!signal.aborted) {
-        parts.forEach(part => document.querySelector(part).classList.remove('loading'));
-        location.href = url;
+        references.classList.remove('loading');
+        location.reload();
       }
     }
   };
 
   document.addEventListener('click', e => {
-    const link = e.target.closest('.types a, .directories a, .more');
+    const link = e.target.closest('.directories a, .more');
     if (link === null || e.ctrlKey || e.metaKey || e.shiftKey) {
       return;
     }
@@ -488,21 +481,13 @@ function setupResults() {
     if (link.matches('.more')) {
       showMore(link);
     } else {
-      // Not the URL of the link, as the last click can still be loading
-      const name = link.closest('.types') ? 'type' : 'dir';
-      const params = new URLSearchParams(location.search);
-      params.delete('offset');
-      params.delete('type_offset');
-      params.delete(name);
-      new URL(link.href).searchParams.getAll(name).forEach(value => params.set(name, value));
-      const url = link.href.split('?')[0] + (params.size ? `?${params}` : '');
-      if (url !== location.href) {
-        history.pushState(null, '', url);
+      if (link.href !== location.href) {
+        history.pushState(null, '', link.href);
       }
-      show(url);
+      show();
     }
   });
-  window.addEventListener('popstate', _ => show(location.href));
+  window.addEventListener('popstate', show);
 }
 
 /* Scrolling */

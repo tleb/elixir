@@ -18,12 +18,8 @@
 {% endblock %}
 
 {% macro directory_link(directory) -%}
-<a href="{{ ident_url|add_params(dir=directory.path, type=current_type) }}" rel="nofollow" data-filter="{{ directory.path }}"
+<a href="{{ ident_url|add_params(dir=directory.path) }}" rel="nofollow" data-filter="{{ directory.path }}"
     {%- if directory.path == current_directory %} aria-current="true" {%- endif %}>{{ directory.name }} <span>{{ '{:,}'.format(directory.files) }}</span></a>
-{%- endmacro %}
-
-{% macro type_link(type, name, count) -%}
-<a href="{{ ident_url|add_params(dir=current_directory, type=type) }}" rel="nofollow" {%- if type == current_type %} aria-current="true" {%- endif %}>{{ name }} <span>{{ '{:,}'.format(count) }}</span></a>
 {%- endmacro %}
 
 {% block sidebar %}
@@ -35,11 +31,9 @@
         <h2>Defined as</h2>
     </div>
     <ul class="types">
-        {% if types|length > 1 %}
-        <li>{{ type_link(None, 'all definitions', definition_count) }}</li>
-        {% endif %}
         {% for type, count in types.items() %}
-        <li>{{ type_link(type, type, count) }}</li>
+        {# The page has all types, except when it shows more of only one #}
+        <li><a href="{{ ident_url if current_type }}#{{ type }}">{{ type }} <span>{{ '{:,}'.format(count) }}</span></a></li>
         {% endfor %}
     </ul>
     {% endif %}
@@ -53,7 +47,7 @@
     </div>
     <nav class="directories" aria-label="Directories">
         <ul>
-            <li><a href="{{ ident_url|add_params(type=current_type) }}" rel="nofollow" {%- if not current_directory %} aria-current="true" {%- endif %}>all files <span>{{ '{:,}'.format(all_file_count) }}</span></a></li>
+            <li><a href="{{ ident_url }}" rel="nofollow" {%- if not current_directory %} aria-current="true" {%- endif %}>all files <span>{{ '{:,}'.format(all_file_count) }}</span></a></li>
         </ul>
         <section>
             <ul>
@@ -95,7 +89,6 @@
     <h2>Definitions</h2>
     <p class="muted">No definitions found.</p>
     {% endif %}
-    {# script.js replaces this with the one of another type #}
     {{ definition_groups(definitions) }}
 
     {# script.js replaces this with the one of another directory #}
@@ -112,7 +105,7 @@
         {% set next = offset + files|length %}
         {% if next < file_count %}
         <a class="button more" data-list=".files" rel="nofollow"
-            href="{{ ident_url|add_params(dir=current_directory, type=current_type, offset=next) }}">Show more files ({{ '{:,}'.format(file_count - next) }} left)</a>
+            href="{{ ident_url|add_params(dir=current_directory, offset=next) }}">Show more files ({{ '{:,}'.format(file_count - next) }} left)</a>
         {% endif %}
     </div>
 </div>

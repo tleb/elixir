@@ -685,7 +685,6 @@ details:not([open]) > :not(summary) {
   text-decoration: none;
 }
 .button.loading,
-.definitions.loading,
 .references.loading {
   opacity: 0.5;
 }
@@ -814,6 +813,7 @@ details:not([open]) > :not(summary) {
 }
 .lxrident h2 {
   margin: 1.5rem 0 0.7rem;
+  scroll-margin-top: 1rem;
 }
 .ident-title {
   display: flex;

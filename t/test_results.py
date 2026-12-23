@@ -121,7 +121,7 @@ def get_definitions(page):
                 r'class="location">(.*?)</span>\s*<code>(.*?)</code>', section
             )
         ]
-        for section in text.split("<h2>")[1:]
+        for section in re.split("<h2.*?>", text)[1:]
     }
 
 
@@ -141,16 +141,18 @@ def test_definitions_page(client):
     page = client.simulate_get(url)
     assert get_definitions(page) == expected
     assert next(iter(get_definitions(page))) == "Documentation comment"
-    assert get_current(page) == {"all definitions": url, "all files": url}
-    # Links keep the other parameter
-    page = client.simulate_get(url + "?type=function&dir=arch")
+    assert get_current(page) == {"all files": url}
+    # The sidebar leads to each type
+    for type in ("documentation", "prototype", "function"):
+        assert f'<a href="#{type}">{type} <span>1</span>' in page.text
+        assert page.text.count(f'<h2 id="{type}">') == 1
+    page = client.simulate_get(url + "?dir=arch")
+    assert get_definitions(page) == expected
+    assert get_current(page) == {"arch": url + "?dir=arch"}
+    # A page with only one type, for "Show more"
+    page = client.simulate_get(url + "?type=function")
     assert get_definitions(page) == {"Function definition": expected["Function definition"]}
-    assert get_current(page) == {
-        "function": url + "?dir=arch&type=function",
-        "arch": url + "?dir=arch&type=function",
-    }
-    assert f'href="{url}?type=function"' in page.text
-    assert f'href="{url}?dir=arch"' in page.text
+    assert f'<a href="{url}#prototype">' in page.text
     assert get_definitions(client.simulate_get(url + "?type=none")) == expected
 
     page = client.simulate_get("/linux/v6.2/ident/acme,led")
