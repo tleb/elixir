@@ -45,12 +45,12 @@
             {% block sidebar %}
             {% endblock %}
             <div class="content">
-                {% block toolbar %}
-                {% endblock %}
                 <main>
                     {% block main %}
                     {% endblock %}
                 </main>
+                {% block selection %}
+                {% endblock %}
             </div>
         </div>
         <footer class="footer">
@@ -58,6 +58,8 @@
             <a target="_blank" class="icon-mastodon" title="Mastodon" href="https://fosstodon.org/@bootlin"></a>
             <a target="_blank" class="icon-linkedin" title="LinkedIn" href="https://www.linkedin.com/company/bootlin/"></a>
             <a target="_blank" class="icon-github" title="GitHub" href="https://github.com/bootlin"></a>
+            {% block footer %}
+            {% endblock %}
             <span class="poweredby">Powered by
                 <a target="_blank" href="{{ elixir_repo_url }}">Elixir {{ elixir_version_string }}</a>
             </span>

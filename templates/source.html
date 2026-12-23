@@ -45,25 +45,29 @@
 </aside>
 {% endblock %}
 
-{% block toolbar %}
-<div class="toolbar">
-    <a class="button open-sidebar icon-menu" href="#sidebar" title="Symbols of this file" {{ 'hidden' if not symbol_groups }}></a>
-    <span class="file-size">{{ file_size }}</span>
-    <span class="selection" hidden>
-        <strong></strong>
-        <button type="button" class="button copy-link">Copy link</button>
-        <button type="button" class="button clear-selection">Clear</button>
-    </span>
-    <a class="button" href="?text" rel="nofollow">Raw</a>
-    <a class="button" href="?raw" rel="nofollow">Download</a>
-</div>
-{% endblock %}
-
 {% block main %}
+{% if without_links %}
+<p class="without-links muted">This file is too large to be shown with links.</p>
+{% endif %}
 <div class="lxrcode">
     {{ code|safe }}
 </div>
 <div class="popup" tabindex="-1" hidden></div>
+{% endblock %}
+
+{% block footer %}
+<span class="file-links">
+    <a href="?text" rel="nofollow">Raw</a>
+    <a href="?raw" rel="nofollow">Download</a>
+</span>
+{% endblock %}
+
+{% block selection %}
+<div class="selection" hidden>
+    <strong></strong>
+    <button type="button" class="button copy-link">Copy link</button>
+    <button type="button" class="button clear-selection">Clear</button>
+</div>
 {% endblock %}
 
 {% block scripts %}

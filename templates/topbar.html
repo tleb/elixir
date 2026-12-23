@@ -26,6 +26,10 @@
     </details>
     {% endif %}
     {% if breadcrumb_urls is defined %}
+    <div class="location">
+    {% if symbol_groups is defined %}
+    <a class="open-sidebar icon-menu" href="#sidebar" title="Symbols of this file" {{ 'hidden' if not symbol_groups }}></a>
+    {% endif %}
     <nav class="path" aria-label="Path">
         {#- No spaces, for the path to be correct when it is copied -#}
         <a class="root" href="{{ source_base_url }}" title="Top directory">/</a>
@@ -34,6 +38,7 @@
         <a href="{{ url }}" {%- if loop.last %} aria-current="page" {%- endif %}>{{ name }}</a>
         {%- endfor -%}
     </nav>
+    </div>
     {% endif %}
     {% if search_url is defined %}
     <form class="search" method="GET" action="{{ search_url }}" role="search"

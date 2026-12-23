@@ -677,16 +677,6 @@ def group_symbols(symbols: list[FileSymbol]) -> list[tuple[str, list[FileSymbol]
     return [group for group in groups if group[1]]
 
 
-# Returns the size of a file, ex: "360 lines, 9.6 KiB"
-def describe_size(code: str) -> str:
-    lines = len(code.rstrip("\n").split("\n")) if code else 0
-    size = len(code.encode(errors="replace"))
-    text = format_size(size)
-    text = f"{text} bytes" if size < 1024 else f"{text[:-1]} {text[-1]}iB"
-    text = f"{format_count(lines, 'line')}, {text}"
-    return f"{text}, shown without links" if len(code) > MAX_LINKED_SIZE else text
-
-
 # Modes of Git, as shown by ls
 MODES = {
     "040000": "drwxr-xr-x",
@@ -799,7 +789,7 @@ def generate_source_page(
         symbols = q.get_file_symbols(version, path)
         template_ctx = {
             "code": generate_source(q, project, version, path, code, idents),
-            "file_size": describe_size(code),
+            "without_links": len(code) > MAX_LINKED_SIZE,
             "symbol_groups": group_symbols(symbols),
             "symbol_count": f"{len(symbols):,}" + "+" * (len(symbols) == MAX_FILE_SYMBOLS),
             "path": path,

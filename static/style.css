@@ -112,6 +112,7 @@ body {
   position: relative;
 }
 .content {
+  position: relative;
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -419,12 +420,23 @@ details:not([open]) > :not(summary) {
   color: var(--orange);
 }
 
-/* Not a flexbox: there would be a newline after each part of a copied path */
-.path {
+/* The path. Not a flexbox: there would be a newline after each part of a copied path */
+.location {
   align-self: center;
+  min-width: 0;
   padding: 0.4rem 0.6rem;
   color: var(--muted);
   line-height: 1.9;
+}
+.path {
+  display: inline;
+}
+.location .open-sidebar {
+  padding: 0.35rem;
+  color: #33353d;
+}
+.location .open-sidebar:hover {
+  text-decoration: none;
 }
 .path a {
   padding: 0.35rem;
@@ -435,16 +447,19 @@ details:not([open]) > :not(summary) {
   user-select: none;
 }
 .path a[aria-current] {
+  white-space: normal;
+  overflow-wrap: anywhere;
   color: var(--text);
   font-weight: 700;
 }
 
 .search {
-  flex: 0 1 560px;
+  flex: 1 1 320px;
   align-self: center;
   display: flex;
   position: relative;
   min-width: 320px;
+  max-width: 560px;
   height: 38px;
   margin: 7px 0.9rem 7px auto;
 }
@@ -537,7 +552,7 @@ details:not([open]) > :not(summary) {
 .suggestions .kind-file { color: var(--text); }
 
 
-/* === Sidebar and toolbar ================================================== */
+/* === Sidebar ============================================================== */
 
 .sidebar {
   flex: none;
@@ -682,16 +697,6 @@ details:not([open]) > :not(summary) {
   contain-intrinsic-height: calc(var(--entries) * 1.5rem + 1.8rem);
 }
 
-.toolbar {
-  flex: none;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.4rem 0.6rem;
-  min-height: 48px;
-  padding: 0.4rem 0.9rem;
-  border-bottom: 1px solid var(--border);
-}
 .button {
   display: inline-flex;
   align-items: center;
@@ -718,14 +723,20 @@ details:not([open]) > :not(summary) {
 .open-sidebar::before {
   font-size: 1.1rem;
 }
-.file-size {
-  margin-right: auto;
-  color: var(--muted);
-}
-.selection:not([hidden]) {
+/* Above the code, only when lines are selected */
+.selection {
+  position: absolute;
+  right: 1.5rem;
+  bottom: 1rem;
+  z-index: 5;
   display: flex;
   align-items: center;
   gap: 0.6rem;
+  padding: 0.5rem 0.5rem 0.5rem 0.9rem;
+  border: 1px solid #8c8f9e;
+  border-radius: 6px;
+  background: #fff;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .25);
 }
 .copy-link {
   border-color: var(--link);
@@ -756,8 +767,17 @@ details:not([open]) > :not(summary) {
 .footer [class^='icon-']:hover {
   text-decoration: none;
 }
+.file-links,
 .poweredby {
   margin-left: auto;
+}
+.file-links + .poweredby {
+  margin-left: 0;
+}
+.file-links a {
+  display: inline-block;
+  padding: 0.5rem 0.35rem;
+  color: #33353d;
 }
 
 
@@ -999,6 +1019,11 @@ details:not([open]) > :not(summary) {
 
 
 /* === Source code ========================================================== */
+
+.without-links {
+  margin: 0;
+  padding: 0.7rem 0.9rem 0;
+}
 
 /* --digits, --columns and --lines are set by format_code() in web.py */
 .highlight {
@@ -1391,9 +1416,10 @@ span[id^='codeline-'].line-highlight {
   .search {
     flex: 1000 1 300px;
     min-width: 0;
+    max-width: none;
     margin-left: 0.9rem;
   }
-  .path {
+  .location {
     order: 1;
     width: 100%;
   }
@@ -1470,9 +1496,9 @@ span[id^='codeline-'].line-highlight {
   .search .suggestions a::after {
     display: none;
   }
-  .selection:not([hidden]) {
-    order: 1;
-    width: 100%;
+  /* Not enough space for both */
+  .file-links + .poweredby {
+    display: none;
   }
   /* iOS zooms in on inputs that are smaller than 16px */
   .filter input {

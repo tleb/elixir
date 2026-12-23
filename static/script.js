@@ -275,7 +275,7 @@ function setupLineRangeHandlers() {
   });
 }
 
-// Sets up the part of the toolbar that is about the selected lines
+// Sets up the box that is shown when lines are selected
 // clear: called to unselect them
 // Returns the function that shows the selection
 function setupSelection(clear) {
