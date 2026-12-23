@@ -381,36 +381,85 @@ function setupCurrentSymbol() {
 
 /* Results */
 
+async function fetchPage(url, signal) {
+  const response = await fetch(url, {signal});
+  if (!response.ok) {
+    throw new Error(`${response.url}: ${response.status}`);
+  }
+  return new DOMParser().parseFromString(await response.text(), 'text/html');
+}
+
 // Adds the next files below those of the page. Without this, the link opens a
 // page that only has those.
-function setupMoreFiles() {
-  const link = document.querySelector('.more-files');
-  link?.addEventListener('click', async e => {
-    if (e.ctrlKey || e.metaKey || e.shiftKey) {
+async function showMoreFiles(link) {
+  if (link.classList.contains('loading')) {
+    return;
+  }
+  link.classList.add('loading');
+  const page = await fetchPage(link.href).catch(_ => null);
+  link.classList.remove('loading');
+  if (!link.isConnected) {
+    // Another directory was selected
+  } else if (page === null) {
+    location.href = link.href;
+  } else {
+    document.querySelector('.files').append(...page.querySelectorAll('.files > section'));
+    link.replaceWith(...page.querySelectorAll('.more-files'));
+  }
+}
+
+// Shows the references of the directory selected in the sidebar, which keeps its
+// filter and position. The rest of the page does not depend on the directory.
+function setupReferences() {
+  const references = document.querySelector('.references');
+  if (references === null) {
+    return;
+  }
+  const sidebar = document.querySelector('.directories');
+  let controller;
+
+  const showDirectory = async url => {
+    controller?.abort();
+    controller = new AbortController();
+    const {signal} = controller;
+    references.classList.add('loading');
+    try {
+      const page = await fetchPage(url, signal);
+      references.replaceChildren(...page.querySelector('.references').childNodes);
+      const current = page.querySelector('.directories [aria-current]')?.getAttribute('href');
+      for (const link of sidebar.querySelectorAll('a')) {
+        if (link.getAttribute('href') === current) {
+          link.setAttribute('aria-current', 'true');
+        } else {
+          link.removeAttribute('aria-current');
+        }
+      }
+      references.classList.remove('loading');
+      references.scrollIntoView();
+    } catch {
+      if (!signal.aborted) {
+        references.classList.remove('loading');
+        location.href = url;
+      }
+    }
+  };
+
+  document.addEventListener('click', e => {
+    const link = e.target.closest('.directories a, .more-files');
+    if (link === null || e.ctrlKey || e.metaKey || e.shiftKey) {
       return;
     }
     e.preventDefault();
-    if (link.classList.contains('loading')) {
-      return;
-    }
-    link.classList.add('loading');
-    const response = await fetch(link.href).catch(_ => null);
-    link.classList.remove('loading');
-    if (!response?.ok) {
-      location.href = link.href;
-      return;
-    }
-
-    const page = new DOMParser().parseFromString(await response.text(), 'text/html');
-    document.querySelector('.files').append(...page.querySelectorAll('.files > section'));
-    const next = page.querySelector('.more-files');
-    if (next) {
-      link.href = next.getAttribute('href');
-      link.textContent = next.textContent;
+    if (link.matches('.more-files')) {
+      showMoreFiles(link);
     } else {
-      link.remove();
+      if (link.href !== location.href) {
+        history.pushState(null, '', link.href);
+      }
+      showDirectory(link.href);
     }
   });
+  window.addEventListener('popstate', _ => showDirectory(location.href));
 }
 
 /* Scrolling */
@@ -493,7 +542,7 @@ document.addEventListener('DOMContentLoaded', _ => {
 
   setupSidebar();
   setupSidebarFilter();
-  setupMoreFiles();
+  setupReferences();
   setupLineRangeHandlers();
   setupCurrentSymbol();
   setupKeyboardScrolling();

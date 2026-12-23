@@ -678,7 +678,8 @@ details:not([open]) > :not(summary) {
   background: var(--light);
   text-decoration: none;
 }
-.button.loading {
+.button.loading,
+.references.loading {
   opacity: 0.5;
 }
 .open-sidebar {

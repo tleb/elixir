@@ -92,19 +92,22 @@
     </div>
     {% endif %}
 
-    <h2>References</h2>
-    <p class="command">{{ command }}</p>
-    <p class="muted">
-        {{- reference_count|count('reference') }} in {{ file_count|count('file') -}}
-        {%- if offset %}, from file {{ '{:,}'.format(offset + 1) }}{% endif -%}
-    </p>
-    <div class="files">
-        {{ file_sections(files) }}
+    {# script.js replaces this with the one of another directory #}
+    <div class="references">
+        <h2>References</h2>
+        <p class="command">{{ command }}</p>
+        <p class="muted">
+            {{- reference_count|count('reference') }} in {{ file_count|count('file') -}}
+            {%- if offset %}, from file {{ '{:,}'.format(offset + 1) }}{% endif -%}
+        </p>
+        <div class="files">
+            {{ file_sections(files) }}
+        </div>
+        {% set next = offset + files|length %}
+        {% if next < file_count %}
+        <a class="button more-files" rel="nofollow"
+            href="{{ ident_url }}?{% if current_directory %}dir={{ current_directory|quote_param }}&{% endif %}offset={{ next }}">Show more files ({{ '{:,}'.format(file_count - next) }} left)</a>
+        {% endif %}
     </div>
-    {% set next = offset + files|length %}
-    {% if next < file_count %}
-    <a class="button more-files" rel="nofollow"
-        href="{{ ident_url }}?{% if current_directory %}dir={{ current_directory|quote_param }}&{% endif %}offset={{ next }}">Show more files ({{ '{:,}'.format(file_count - next) }} left)</a>
-    {% endif %}
 </div>
 {% endblock %}
