@@ -60,8 +60,9 @@ def test_titles():
         SymbolInstance("Documentation/devicetree/bindings/a.yaml", [1]),
         SymbolInstance("a.c", [2]),
     ]
-    titles = [results.get_title(s.type, 2) for s in results.add_types(documentation)]
-    assert titles == ["Devicetree bindings", "Documentation comments"]
+    symbols = results.add_documentation([SymbolInstance("b.c", [3], "macro")], documentation)
+    titles = [results.get_title(symbol.type, 2) for symbol in symbols]
+    assert titles == ["Documentation comments", "Macro definitions", "Devicetree bindings"]
 
 
 @pytest.mark.parametrize("count, shown", [(2, 2), (3, 3), (4, 4), (5, 3), (9, 3)])
@@ -139,6 +140,7 @@ def test_definitions_page(client):
     }
     page = client.simulate_get(url)
     assert get_definitions(page) == expected
+    assert next(iter(get_definitions(page))) == "Documentation comment"
     assert get_current(page) == {"all definitions": url, "all files": url}
     # Links keep the other parameter
     page = client.simulate_get(url + "?type=function&dir=arch")

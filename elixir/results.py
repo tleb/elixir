@@ -120,12 +120,20 @@ def split_lines(lines: list, count: int) -> tuple[list, list]:
     return lines[:count], lines[count:]
 
 
-# Gives a type to documentation, that is shown like definitions
-def add_types(documentation: list[SymbolInstance]) -> list[SymbolInstance]:
-    return [
-        symbol._replace(type="binding" if symbol.path.startswith(BINDINGS_DIR) else "documentation")
-        for symbol in documentation
+# Gives a type to documentation, that is shown like definitions: comments before them,
+# devicetree bindings after
+def add_documentation(
+    definitions: list[SymbolInstance], documentation: list[SymbolInstance]
+) -> list[SymbolInstance]:
+    bindings = [
+        s._replace(type="binding") for s in documentation if s.path.startswith(BINDINGS_DIR)
     ]
+    comments = [
+        s._replace(type="documentation")
+        for s in documentation
+        if not s.path.startswith(BINDINGS_DIR)
+    ]
+    return comments + definitions + bindings
 
 
 # per_type: number of definitions to show, about

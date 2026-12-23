@@ -894,7 +894,7 @@ def generate_ident_popup(
     ctx: RequestContext, q: Query, project: str, version: str, family: str, ident: str
 ) -> str:
     definitions = q.get_definitions(version, ident, family)
-    documentation = results.add_types(q.get_documentation(version, ident, family))
+    documentation = q.get_documentation(version, ident, family)
     files = q.get_references(version, ident, family)
     data = {
         **get_results_context(
@@ -903,7 +903,7 @@ def generate_ident_popup(
             version,
             family,
             ident,
-            definitions + documentation,
+            results.add_documentation(definitions, documentation),
             files[:3],
             definitions_per_type=3,
             lines_per_file=3,
@@ -934,7 +934,7 @@ def generate_ident_page(
 ) -> tuple[int, str]:
 
     definitions = q.get_definitions(version, ident, family)
-    documentation = results.add_types(q.get_documentation(version, ident, family))
+    documentation = q.get_documentation(version, ident, family)
     all_files = q.get_references(version, ident, family)
     url = stringify_ident_path(project, version, family, ident)
 
@@ -958,7 +958,7 @@ def generate_ident_page(
     files = [f for f in all_files if not directory or f.path.startswith(directory + "/")]
     page = files[offset : offset + results.FILES_PER_PAGE]
 
-    symbols = definitions + documentation
+    symbols = results.add_documentation(definitions, documentation)
     types = Counter(symbol.type for symbol in symbols for _ in symbol.lines)
     if type in types:
         symbols = [symbol for symbol in symbols if symbol.type == type]
