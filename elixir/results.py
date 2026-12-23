@@ -26,6 +26,8 @@ from .query import Query, SymbolInstance
 from .repo import decode
 
 FILES_PER_PAGE = 60
+# This shows 90% of the files of Linux in full
+LINES_PER_FILE = 6
 # Without a type in the URL. Struct members can have thousands of definitions
 DEFINITIONS_PER_TYPE = 10
 # Some files have all of their code on one line
@@ -104,6 +106,14 @@ def get_definitions(
         shown = lines if type == all_of else lines[:per_type]
         result.append((type, shown, len(lines) - len(shown)))
     return result
+
+
+# Returns the lines to show, about per_file of them, and the others
+def split_lines(lines: list[int], per_file: int) -> tuple[list[int], list[int]]:
+    # The line that says "1 more" would take as much space
+    if len(lines) <= per_file + 1:
+        return lines, []
+    return lines[:per_file], lines[per_file:]
 
 
 # Two levels of directories, with their number of files. Files are sorted by path.

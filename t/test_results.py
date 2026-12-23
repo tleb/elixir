@@ -47,6 +47,12 @@ def test_definitions():
     assert [len(lines) for _, lines, _ in results.get_definitions(symbols, 10, "member")] == [12, 1]
 
 
+@pytest.mark.parametrize("count, shown", [(2, 2), (3, 3), (4, 4), (5, 3), (9, 3)])
+def test_split_lines(count, shown):
+    lines = list(range(1, count + 1))
+    assert results.split_lines(lines, 3) == (lines[:shown], lines[shown:])
+
+
 def test_directories():
     paths = ["Makefile", "arch/arm/a.c", "arch/arm/mm/b.c", "arch/x.c", "arch-old/c.c", "b/d.c"]
     files = [SymbolInstance(path, [1]) for path in paths]

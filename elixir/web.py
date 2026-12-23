@@ -824,11 +824,13 @@ def get_results_context(
     definitions: list[SymbolInstance],
     files: list[SymbolInstance],
     definitions_per_type: int = results.DEFINITIONS_PER_TYPE,
+    lines_per_file: int = results.LINES_PER_FILE,
     all_of: str | None = None,
 ) -> dict[str, Any]:
     by_type = results.get_definitions(definitions, definitions_per_type, all_of)
     lines = [line for _, shown, _ in by_type for line in shown]
-    lines += [(file.path, line) for file in files for line in file.lines[:3]]
+    by_file = [(file.path, *results.split_lines(file.lines, lines_per_file)) for file in files]
+    lines += [(path, line) for path, shown, _ in by_file for line in shown]
     code = results.read_lines(q, version, ident, lines)
     documentation = q.get_documentation(version, ident, family)
     return {
@@ -841,12 +843,8 @@ def get_results_context(
         ],
         "documentation": [(symbol.path, line) for symbol in documentation for line in symbol.lines],
         "files": [
-            results.File(
-                file.path,
-                [code[file.path, line] for line in file.lines[:3]],
-                file.lines[3:],
-            )
-            for file in files
+            results.File(path, [code[path, line] for line in shown], rest)
+            for path, shown, rest in by_file
         ],
     }
 
@@ -859,7 +857,15 @@ def generate_ident_popup(
     files = q.get_references(version, ident, family)
     data = {
         **get_results_context(
-            q, project, version, family, ident, definitions, files[:3], definitions_per_type=3
+            q,
+            project,
+            version,
+            family,
+            ident,
+            definitions,
+            files[:3],
+            definitions_per_type=3,
+            lines_per_file=3,
         ),
         "file_count": len(files),
         "reference_count": sum(len(file.lines) for file in files),
