@@ -37,6 +37,13 @@ def test_serve(history_dir):
         for path in ("", "/d%C3%A9j%C3%A0.c", "/odd/%2541%20%3Ci%3E%26%22%3F%23.c"):
             with urllib.request.urlopen(f"{url}/linux/v6.0/source{path}") as response:
                 assert response.status == 200
+        for path, type in (
+            ("/static/style.css", "text/css"),
+            ("/favicon.ico", "image/"),
+            ("/robots.txt", "text/plain"),
+        ):
+            with urllib.request.urlopen(f"{url}{path}") as response:
+                assert response.headers["Content-Type"].startswith(type)
     finally:
         server.kill()
         server.wait()

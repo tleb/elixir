@@ -19,6 +19,7 @@
 import argparse
 import os
 import sys
+from pathlib import Path
 
 from elixir.projects import PROJECTS, get_versions
 from elixir.query import Query
@@ -192,13 +193,36 @@ def register_tags(subparsers):
 # --- serve ---
 
 
+# Returns an application that also has the static files. Apache serves them in the
+# Docker image: the same URLs are in docker/000-default.conf.
+def add_static_files(app):
+    import falcon
+
+    class NoCache:
+        def process_response(self, req, resp, resource, req_succeeded):
+            resp.cache_control = ["no-cache"]  # for changes to be visible at once
+
+    # Not in app, as its /{project}/{version} routes come first
+    static = falcon.App(middleware=[NoCache()])
+    static.add_static_route("/static", Path(__file__).resolve().parents[1] / "static")
+    files = {"/robots.txt": "/static/robots.txt", "/favicon.ico": "/static/img/favicon.ico"}
+
+    def serve(environ, start_response):
+        path = files.get(environ["PATH_INFO"], environ["PATH_INFO"])
+        if path.startswith("/static/"):
+            return static({**environ, "PATH_INFO": path}, start_response)
+        return app(environ, start_response)
+
+    return serve
+
+
 def run_serve(args):
     from wsgiref.simple_server import make_server
 
     from elixir.web import get_application
 
     root = os.getcwd()
-    httpd = make_server(args.host, args.port, get_application(root))
+    httpd = make_server(args.host, args.port, add_static_files(get_application(root)))
     print(f"Serving http://{args.host}:{httpd.server_port} (projects under {root})", flush=True)
     try:
         httpd.serve_forever()
