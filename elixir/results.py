@@ -25,7 +25,7 @@ from .families import FAMILIES, get_file_family
 from .query import Query, SymbolInstance
 from .repo import decode
 
-FILES_PER_PAGE = 60
+FILES_PER_PAGE = 300
 # This shows 90% of the files of Linux in full
 LINES_PER_FILE = 6
 # Without a type in the URL. Struct members can have thousands of definitions
