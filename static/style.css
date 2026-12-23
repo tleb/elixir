@@ -565,6 +565,10 @@ details:not([open]) > :not(summary) {
   font-family: var(--mono);
   font-size: 0.85rem;
 }
+.sidebar .types {
+  flex: none;
+  margin-bottom: 0.8rem;
+}
 .close-sidebar,
 .close-matches {
   border: 0 none;
@@ -631,11 +635,13 @@ details:not([open]) > :not(summary) {
   font-family: 'Ubuntu', sans-serif;
 }
 
+.types li a,
 .directories li a {
   display: flex;
   justify-content: space-between;
   gap: 0.5rem;
 }
+.types li a span,
 .directories li a span {
   color: var(--dark-muted);
 }
@@ -679,6 +685,7 @@ details:not([open]) > :not(summary) {
   text-decoration: none;
 }
 .button.loading,
+.definitions.loading,
 .references.loading {
   opacity: 0.5;
 }
@@ -848,44 +855,39 @@ details:not([open]) > :not(summary) {
   font-size: 0.875rem;
 }
 
-.definitions {
-  border: 1px solid var(--border);
-  border-radius: 4px;
+/* One line each: the path, with the same width for all, then the code */
+.definitions h2 span {
+  font-size: 0.95rem;
 }
 .definition {
   display: flex;
   gap: 1rem;
-  padding: 0.7rem 1rem;
+  color: var(--text);
+  line-height: 1.4;
 }
-.definition:not(:first-child) {
-  border-top: 1px solid var(--border);
-}
-.definition em {
-  flex: none;
-  width: 5rem;
+.definition .location {
+  min-width: min(var(--path), 40ch);
   color: var(--muted);
-}
-.definition > div {
-  flex: 1;
-  min-width: 0;
-}
-.definition a {
-  font-weight: 500;
   overflow-wrap: anywhere;
 }
+.definition strong,
+.files h3 strong {
+  color: var(--link);
+}
+.definition em {
+  color: #1c7a1c;
+  font-style: normal;
+}
 .definition code {
-  display: block;
-  margin-top: 0.4rem;
-  padding: 0.4rem 0.6rem;
-  border-radius: 3px;
-  background: var(--light);
-  color: #3f4a8c;
-  font-size: 0.95rem;
+  flex: 1;
+  min-width: 10ch;
 }
 
-.definition code,
+.definition,
+.more-definitions,
 .files {
   font-family: var(--mono);
+  font-size: 0.95rem;
 }
 .definition code,
 .files code {
@@ -896,10 +898,8 @@ details:not([open]) > :not(summary) {
 .definition mark,
 .files mark {
   background: none;
-  color: inherit;
-}
-.files {
-  font-size: 0.95rem;
+  color: #b3410e;
+  font-weight: 700;
 }
 .files section {
   margin: 1rem 0;
@@ -913,15 +913,13 @@ details:not([open]) > :not(summary) {
 .files h3 a {
   color: var(--muted);
 }
-.files h3 strong {
-  color: var(--link);
-}
 .files .line {
   display: flex;
   gap: 0.9rem;
   color: var(--text);
   line-height: 1.4;
 }
+.definition:hover,
 .files .line:hover {
   background: var(--light);
   text-decoration: none;
@@ -935,10 +933,6 @@ details:not([open]) > :not(summary) {
 .files .line em {
   color: var(--muted);
   font-style: normal;
-}
-.files mark {
-  color: #b3410e;
-  font-weight: 700;
 }
 
 @media (max-width: 748px) {
@@ -954,14 +948,10 @@ details:not([open]) > :not(summary) {
   .limit {
     margin-left: 0;
   }
-  .definitions {
-    margin: 0 -1rem;
-    border-width: 1px 0;
-    border-radius: 0;
-  }
   .definition {
     flex-direction: column;
-    gap: 0.2rem;
+    gap: 0;
+    margin-bottom: 0.4rem;
   }
   .files .line span {
     min-width: 1.6rem;
@@ -1208,8 +1198,13 @@ span[id^='codeline-'].line-highlight {
   font-size: 1.1rem;
   overflow-wrap: anywhere;
 }
+.popup h2 {
+  margin: 0.7rem 0 0.2rem;
+  font-size: 1rem;
+}
 .popup .definition {
-  padding: 0.4rem 0.6rem;
+  flex-direction: column;
+  gap: 0;
 }
 .popup p {
   margin: 0.7rem 0;

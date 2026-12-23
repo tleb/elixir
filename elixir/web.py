@@ -21,7 +21,7 @@ import hashlib
 import math
 import os
 import re
-from collections import namedtuple
+from collections import Counter, namedtuple
 from html import escape
 from typing import Any
 from urllib import parse
@@ -422,7 +422,7 @@ class IdentResource:
             ident,
             directory=(req.get_param("dir") or "").strip("/"),
             offset=get_offset(req),
-            all_of=req.get_param("type"),
+            type=req.get_param("type"),
         )
 
 
@@ -842,8 +842,9 @@ def generate_source_page(
 
 
 # Returns the part of the template context that ident pages and popups share
-# definitions: see Query.get_definitions()
+# definitions: see Query.get_definitions(), with documentation that has types
 # files: files with references to show, among all of them
+# only: type of definitions to show, all if None
 def get_results_context(
     q: Query,
     project: str,
@@ -854,23 +855,31 @@ def get_results_context(
     files: list[SymbolInstance],
     definitions_per_type: int = results.DEFINITIONS_PER_TYPE,
     lines_per_file: int = results.LINES_PER_FILE,
-    all_of: str | None = None,
+    only: str | None = None,
 ) -> dict[str, Any]:
-    by_type = results.get_definitions(definitions, definitions_per_type, all_of)
+    by_type = results.get_definitions(definitions, definitions_per_type, only)
     lines = [line for _, shown, _ in by_type for line in shown]
     by_file = [(file.path, *results.split_lines(file.lines, lines_per_file)) for file in files]
     lines += [(path, line) for path, shown, _ in by_file for line in shown]
     code = results.read_lines(q, version, ident, lines)
-    documentation = q.get_documentation(version, ident, family)
     return {
         "source_base_url": get_source_base_url(project, version),
         "searched_ident": ident,
         "ident_url": stringify_ident_path(project, version, family, ident),
         "definitions": [
-            results.Definitions(type, [code[line] for line in shown], more)
+            results.Definitions(
+                type,
+                results.get_title(type, len(shown) + more),
+                len(shown) + more,
+                [code[line] for line in shown],
+                more,
+            )
             for type, shown, more in by_type
         ],
-        "documentation": [(symbol.path, line) for symbol in documentation for line in symbol.lines],
+        # To align the code
+        "path_width": max(
+            (len(f"{path}:{line}") for _, shown, _ in by_type for path, line in shown), default=0
+        ),
         "files": [
             results.File(path, [code[path, line] for line in shown], rest)
             for path, shown, rest in by_file
@@ -883,6 +892,7 @@ def generate_ident_popup(
     ctx: RequestContext, q: Query, project: str, version: str, family: str, ident: str
 ) -> str:
     definitions = q.get_definitions(version, ident, family)
+    documentation = results.add_types(q.get_documentation(version, ident, family))
     files = q.get_references(version, ident, family)
     data = {
         **get_results_context(
@@ -891,11 +901,12 @@ def generate_ident_popup(
             version,
             family,
             ident,
-            definitions,
+            definitions + documentation,
             files[:3],
             definitions_per_type=3,
             lines_per_file=3,
         ),
+        "definition_count": len(definitions),
         "file_count": len(files),
         "reference_count": sum(len(file.lines) for file in files),
     }
@@ -905,7 +916,7 @@ def generate_ident_popup(
 # Generates response (status code and optionally HTML) of the `ident` route
 # directory: only show the references of this directory, all if empty
 # offset: number of files with references to skip
-# all_of: type to show all definitions of
+# type: only show the definitions of this type, or documentation, all if None
 def generate_ident_page(
     ctx: RequestContext,
     q: Query,
@@ -915,14 +926,15 @@ def generate_ident_page(
     ident: str,
     directory: str,
     offset: int,
-    all_of: str | None,
+    type: str | None,
 ) -> tuple[int, str]:
 
     definitions = q.get_definitions(version, ident, family)
+    documentation = results.add_types(q.get_documentation(version, ident, family))
     all_files = q.get_references(version, ident, family)
     url = stringify_ident_path(project, version, family, ident)
 
-    if not (definitions or all_files or q.get_documentation(version, ident, family)):
+    if not (definitions or documentation or all_files):
         # Links lead to names of other versions, but not to unknown names: this
         # is not slow for crawlers
         in_other_version = q.ident_exists(ident, "A")
@@ -942,9 +954,14 @@ def generate_ident_page(
     files = [f for f in all_files if not directory or f.path.startswith(directory + "/")]
     page = files[offset : offset + results.FILES_PER_PAGE]
 
+    symbols = definitions + documentation
+    types = Counter(symbol.type for symbol in symbols for _ in symbol.lines)
+    if type not in types:
+        type = None
+
     data = {
         **get_layout_template_context(ctx, url, project, version),
-        **get_results_context(q, project, version, family, ident, definitions, page, all_of=all_of),
+        **get_results_context(q, project, version, family, ident, symbols, page, only=type),
         "searched_text": ident,
         # To remove the limit to a family
         "limit": FAMILIES[family].limit,
@@ -956,6 +973,8 @@ def generate_ident_page(
         "all_reference_count": sum(len(file.lines) for file in all_files),
         "directories": results.get_directories(all_files),
         "current_directory": directory,
+        "types": types,
+        "current_type": type,
         "offset": offset,
         "command": results.get_command(ident, family, directory),
     }
@@ -996,11 +1015,17 @@ def format_count(n: int, name: str) -> str:
     return f"{n:,} {name}{'' if n == 1 else 's'}"
 
 
+# Returns a URL with parameters, without those that are empty
+def add_params(url: str, **params: Any) -> str:
+    query = parse.urlencode({name: value for name, value in params.items() if value})
+    return f"{url}?{query}" if query else url
+
+
 def get_jinja_env():
     loader = jinja2.FileSystemLoader(os.path.join(CURRENT_DIR, "templates"))
     env = jinja2.Environment(loader=loader, autoescape=True)
     env.filters["quote_path"] = quote_path
-    env.filters["quote_param"] = parse.quote_plus
+    env.filters["add_params"] = add_params
     env.filters["split_path"] = split_path
     env.filters["count"] = format_count
     return env

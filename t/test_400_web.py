@@ -46,9 +46,9 @@ def test_identifier_query(client):
     assert "gsb_buffer" in result.text
     assert "<h1>gsb_buffer</h1>" in result.text
     assert "1 definition, " in result.text
-    assert "<em>struct</em>" in result.text
+    assert "<h2>Struct definition</h2>" in result.text
     assert 'href="/testproj/v5.4/source/drivers/i2c/i2c-core-acpi.c#L23"' in result.text
-    assert ">drivers/i2c/i2c-core-acpi.c:23</a>" in result.text
+    assert "drivers/i2c/<strong>i2c-core-acpi.c</strong><em>:23</em>" in result.text
     assert "git grep -n gsb_buffer</p>" in result.text
 
 
@@ -57,7 +57,7 @@ def test_popup(client):
     popup = get(client, url + "gsb_buffer?popup")
     assert popup.status_code == 200
     assert "<html" not in popup.text
-    assert ">drivers/i2c/i2c-core-acpi.c:23</a>" in popup.text
+    assert 'source/drivers/i2c/i2c-core-acpi.c#L23"' in popup.text
     assert f'<a href="{url}gsb_buffer">See all results</a>' in popup.text
     popup = get(client, url + "none?popup")
     assert popup.status_code == 200
@@ -90,8 +90,9 @@ def test_unknown_identifier(client):
 def test_ident_query_documented_function(client):
     result = get(client, "/testproj/v5.4/ident/i2c_acpi_get_i2c_resource")
     assert result.headers["content-type"].startswith("text/html")
-    assert "<h2>Documentation</h2>" in result.text
+    assert "<h2>Documentation comment</h2>" in result.text
     assert "drivers/i2c/i2c-core-acpi.c#L45" in result.text
+    assert "<code><mark>i2c_acpi_get_i2c_resource</mark> - Gets I2cSerialBus" in result.text
 
 
 def test_dts_identifier_page(client):

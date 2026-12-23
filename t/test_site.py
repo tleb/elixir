@@ -229,8 +229,7 @@ def test_lines_of_identifiers(pages, tree):
 
 def test_definitions_are_sorted_by_path(pages):
     page = pages["/linux/v6.1/C/ident/shared"].text
-    definitions = page.split("<h2>Definitions</h2>")[1].split("<h2>")[0]
-    paths = re.findall(r'<a href="/linux/v6.1/source/.*?">(.*?):\d+</a>', definitions)
+    paths = re.findall(r'class="definition" href="/linux/v6.1/source/(.*?)#L', page)
     assert paths == ["a.c", "copy/lib.c", "lib.c"]
 
 

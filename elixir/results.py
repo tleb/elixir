@@ -32,6 +32,14 @@ LINES_PER_FILE = 6
 DEFINITIONS_PER_TYPE = 10
 # Some files have all of their code on one line
 MAX_CODE_LENGTH = 200
+BINDINGS_DIR = "Documentation/devicetree/bindings/"
+# The others are "Function definition", "Macro definition"...
+TITLES = {
+    "binding": "Devicetree binding",
+    "compatible": "Compatible string definition",
+    "documentation": "Documentation comment",
+    "externvar": "External variable definition",
+}
 
 
 # A line of code: parts are (text, whether it is the identifier)
@@ -51,6 +59,8 @@ class File(NamedTuple):
 # more: number of definitions that are not in lines
 class Definitions(NamedTuple):
     type: str
+    title: str
+    count: int
     lines: list[CodeLine]
     more: int
 
@@ -91,21 +101,37 @@ def read_lines(
     for path, number in lines:
         content = files[path]
         code = decode(content[number - 1]) if number <= len(content) else ""
+        if code.lstrip().startswith("/**") and number < len(content):
+            # The text of a documentation comment is below its first line
+            code = decode(content[number]).strip().removeprefix("*")
         result[path, number] = CodeLine(path, number, split_code(code, ident, path))
     return result
 
 
-# per_type: number of definitions to show, except for the type all_of
-def get_definitions(
-    symbols: list[SymbolInstance], per_type: int, all_of: str | None
-) -> list[tuple]:
+# Gives a type to documentation, that is shown like definitions
+def add_types(documentation: list[SymbolInstance]) -> list[SymbolInstance]:
+    return [
+        symbol._replace(type="binding" if symbol.path.startswith(BINDINGS_DIR) else "documentation")
+        for symbol in documentation
+    ]
+
+
+# per_type: number of definitions to show
+# only: a type, to show all of its definitions and no others
+def get_definitions(symbols: list[SymbolInstance], per_type: int, only: str | None) -> list[tuple]:
     """(type, (path, line) pairs, number of those left out), in the same order"""
     result = []
     for type, group in groupby(symbols, key=lambda symbol: symbol.type):
-        lines = [(symbol.path, line) for symbol in group for line in symbol.lines]
-        shown = lines if type == all_of else lines[:per_type]
-        result.append((type, shown, len(lines) - len(shown)))
+        if only in (None, type):
+            lines = [(symbol.path, line) for symbol in group for line in symbol.lines]
+            shown = lines if only else lines[:per_type]
+            result.append((type, shown, len(lines) - len(shown)))
     return result
+
+
+def get_title(type: str, count: int) -> str:
+    title = TITLES.get(type) or f"{type.capitalize()} definition"
+    return title if count == 1 else title + "s"
 
 
 # Returns the lines to show, about per_file of them, and the others

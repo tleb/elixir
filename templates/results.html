@@ -6,24 +6,23 @@
     {%- endfor -%}
 {%- endmacro %}
 
-{% macro definition_rows(definitions, ident_url) %}
-{% for type, lines, more in definitions %}
-    {% for line in lines %}
-    <div class="definition">
-        <em>{{ type }}</em>
-        <div>
-            <a href="{{ source_base_url }}/{{ line.path|quote_path }}#L{{ line.number }}">{{ line.path }}:{{ line.number }}</a>
-            {% if line.parts %}<code>{{ code(line) }}</code>{% endif %}
-        </div>
-    </div>
+{# groups: of definitions, and documentation #}
+{% macro definition_groups(groups) %}
+<div class="definitions" style="--path: {{ path_width }}ch">
+{% for group in groups %}
+    <h2>{{ group.title }} {%- if group.count > 1 %} <span>{{ '{:,}'.format(group.count) }}</span>{% endif %}</h2>
+    {% for line in group.lines %}
+    {% set directory, name = line.path|split_path %}
+    <a class="definition" href="{{ source_base_url }}/{{ line.path|quote_path }}#L{{ line.number }}">
+        <span class="location">{{ directory }}<strong>{{ name }}</strong><em>:{{ line.number }}</em></span>
+        <code>{{ code(line) }}</code>
+    </a>
     {% endfor %}
-    {% if more %}
-    <div class="definition">
-        <em>{{ type }}</em>
-        <a href="{{ ident_url }}?type={{ type }}" rel="nofollow">{{ '{:,}'.format(more) }} more</a>
-    </div>
+    {% if group.more %}
+    <a class="more-definitions" rel="nofollow" href="{{ ident_url|add_params(dir=current_directory, type=group.type) }}">{{ '{:,}'.format(group.more) }} more</a>
     {% endif %}
 {% endfor %}
+</div>
 {% endmacro %}
 
 {% macro file_sections(files) %}

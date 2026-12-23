@@ -1,20 +1,12 @@
-{% from "results.html" import definition_rows, file_sections with context %}
+{% from "results.html" import definition_groups, file_sections with context %}
 <div class="popup-title">
     <strong>{{ searched_ident }}</strong>
     <a href="{{ ident_url }}">See all results</a>
 </div>
-{% if definitions %}
-<div class="definitions">
-    {{ definition_rows(definitions, ident_url) }}
-</div>
-{% else %}
+{% if not definition_count %}
 <p class="muted">Not defined in this version.</p>
 {% endif %}
-{% if documentation %}
-<p>Documented in
-{%- for path, number in documentation[:3] %} <a href="{{ source_base_url }}/{{ path|quote_path }}#L{{ number }}">{{ path }}:{{ number }}</a>{{ ',' if not loop.last }}
-{%- endfor %}</p>
-{% endif %}
+{{ definition_groups(definitions) }}
 <p class="muted">{{ reference_count|count('reference') }} in {{ file_count|count('file') }}</p>
 <div class="files">
     {{ file_sections(files) }}

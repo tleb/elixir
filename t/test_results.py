@@ -44,7 +44,18 @@ def test_definitions():
         ("member", 10, 2),
         ("function", 1, 0),
     ]
-    assert [len(lines) for _, lines, _ in results.get_definitions(symbols, 10, "member")] == [12, 1]
+    assert [len(lines) for _, lines, _ in results.get_definitions(symbols, 10, "member")] == [12]
+
+
+def test_titles():
+    assert results.get_title("function", 1) == "Function definition"
+    assert results.get_title("macro", 2) == "Macro definitions"
+    documentation = [
+        SymbolInstance("Documentation/devicetree/bindings/a.yaml", [1]),
+        SymbolInstance("a.c", [2]),
+    ]
+    titles = [results.get_title(s.type, 2) for s in results.add_types(documentation)]
+    assert titles == ["Devicetree bindings", "Documentation comments"]
 
 
 @pytest.mark.parametrize("count, shown", [(2, 2), (3, 3), (4, 4), (5, 3), (9, 3)])
@@ -90,6 +101,56 @@ def get_files(page):
             for n, code in re.findall(r"<span>(\d+)</span><code>(.*?)</code>", section)
         ]
         for section in text.split("<h3>")[1:]
+    }
+
+
+def get_definitions(page):
+    """title -> [(path:line, code)]"""
+    text = page.text.split('<div class="definitions"')[1].split("</div>")[0]
+    return {
+        re.sub("<.*?>", "", section.split("</h2>")[0]): [
+            tuple(html.unescape(re.sub("<.*?>", "", part)) for part in definition)
+            for definition in re.findall(
+                r'class="location">(.*?)</span>\s*<code>(.*?)</code>', section
+            )
+        ]
+        for section in text.split("<h2>")[1:]
+    }
+
+
+def get_current(page):
+    """The links of the sidebar that are selected"""
+    links = re.findall(r'<a href="([^"]*)"[^>]*aria-current="true">([^<]*) <span>', page.text)
+    return {name: html.unescape(url) for url, name in links}
+
+
+def test_definitions_page(client):
+    url = "/linux/v6.1/ident/led_init"
+    expected = {
+        "Prototype definition": [("include/linux/led.h:2", "int led_init(void);")],
+        "Function definition": [("drivers/led.c:7", "int led_init(void)")],
+        "Documentation comment": [("drivers/led.c:4", "led_init() - start the LED")],
+    }
+    page = client.simulate_get(url)
+    assert get_definitions(page) == expected
+    assert get_current(page) == {"all definitions": url, "all files": url}
+    # Links keep the other parameter
+    page = client.simulate_get(url + "?type=function&dir=arch")
+    assert get_definitions(page) == {"Function definition": expected["Function definition"]}
+    assert get_current(page) == {
+        "function": url + "?dir=arch&type=function",
+        "arch": url + "?dir=arch&type=function",
+    }
+    assert f'href="{url}?type=function"' in page.text
+    assert f'href="{url}?dir=arch"' in page.text
+    assert get_definitions(client.simulate_get(url + "?type=none")) == expected
+
+    page = client.simulate_get("/linux/v6.2/ident/acme,led")
+    assert get_definitions(page) == {
+        "Compatible string definition": [("drivers/led.c:13", '{ .compatible = "acme,led" },')],
+        "Devicetree binding": [
+            ("Documentation/devicetree/bindings/led.txt:2", "- compatible: acme,led")
+        ],
     }
 
 

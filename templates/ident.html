@@ -1,5 +1,5 @@
 {% extends "layout.html" %}
-{% from "results.html" import definition_rows, file_sections with context %}
+{% from "results.html" import definition_groups, file_sections with context %}
 
 {% block title %}
     {{ searched_ident }} identifier - {{ current_project|capitalize }} source code {{ current_tag }} - Bootlin Elixir Cross Referencer
@@ -7,8 +7,8 @@
 
 {% block description -%}
     Elixir Cross Referencer - {{ searched_ident }} identifier references search for {{ current_project|capitalize }} {{ current_tag }}.
-    {%- for type, lines, more in definitions %}
-        Defined as a {{ type }} in {{ lines[0].path }} {{- ' and others' if lines|length > 1 }}.
+    {%- for group in definitions if group.type not in ('binding', 'documentation') %}
+        Defined as a {{ group.type }} in {{ group.lines[0].path }} {{- ' and others' if group.count > 1 }}.
     {%- endfor %}
     {%- if all_file_count %} Referenced in {{ all_file_count|count('file') }}.{% endif -%}
 {%- endblock -%}
@@ -18,14 +18,32 @@
 {% endblock %}
 
 {% macro directory_link(directory) -%}
-<a href="{{ ident_url }}?dir={{ directory.path|quote_param }}" rel="nofollow" data-filter="{{ directory.path }}"
+<a href="{{ ident_url|add_params(dir=directory.path, type=current_type) }}" rel="nofollow" data-filter="{{ directory.path }}"
     {%- if directory.path == current_directory %} aria-current="true" {%- endif %}>{{ directory.name }} <span>{{ '{:,}'.format(directory.files) }}</span></a>
 {%- endmacro %}
 
+{% macro type_link(type, name, count) -%}
+<a href="{{ ident_url|add_params(dir=current_directory, type=type) }}" rel="nofollow" {%- if type == current_type %} aria-current="true" {%- endif %}>{{ name }} <span>{{ '{:,}'.format(count) }}</span></a>
+{%- endmacro %}
+
 {% block sidebar %}
-{% if directories %}
-<aside class="sidebar" id="sidebar" aria-label="Directories with references">
+{% if types or directories %}
+<aside class="sidebar" id="sidebar" aria-label="Definitions and references">
     <button type="button" class="close-sidebar icon-cross" title="Close the sidebar"></button>
+    {% if types %}
+    <div class="sidebar-title">
+        <h2>Defined as</h2>
+    </div>
+    <ul class="types">
+        {% if types|length > 1 %}
+        <li>{{ type_link(None, 'all definitions', definition_count) }}</li>
+        {% endif %}
+        {% for type, count in types.items() %}
+        <li>{{ type_link(type, type, count) }}</li>
+        {% endfor %}
+    </ul>
+    {% endif %}
+    {% if directories %}
     <div class="sidebar-title">
         <h2>Referenced in</h2>
     </div>
@@ -35,7 +53,7 @@
     </div>
     <nav class="directories" aria-label="Directories">
         <ul>
-            <li><a href="{{ ident_url }}" {%- if not current_directory %} aria-current="true" {%- endif %}>all files <span>{{ '{:,}'.format(all_file_count) }}</span></a></li>
+            <li><a href="{{ ident_url|add_params(type=current_type) }}" rel="nofollow" {%- if not current_directory %} aria-current="true" {%- endif %}>all files <span>{{ '{:,}'.format(all_file_count) }}</span></a></li>
         </ul>
         <section>
             <ul>
@@ -53,6 +71,7 @@
             </ul>
         </section>
     </nav>
+    {% endif %}
 </aside>
 {% endif %}
 {% endblock %}
@@ -60,8 +79,8 @@
 {% block main %}
 <div class="lxrident">
     <div class="ident-title">
-        {% if directories %}
-        <a class="button open-sidebar icon-menu" href="#sidebar" title="Directories"></a>
+        {% if types or directories %}
+        <a class="button open-sidebar icon-menu" href="#sidebar" title="Definitions and directories"></a>
         {% endif %}
         <div>
             <h1>{{ searched_ident }}</h1>
@@ -72,25 +91,12 @@
         {% endif %}
     </div>
 
+    {% if not definition_count %}
     <h2>Definitions</h2>
-    {% if definitions %}
-    <div class="definitions">
-        {{ definition_rows(definitions, ident_url) }}
-    </div>
-    {% else %}
     <p class="muted">No definitions found.</p>
     {% endif %}
-
-    {% if documentation %}
-    <h2>Documentation</h2>
-    <div class="definitions">
-    {% for path, number in documentation %}
-        <div class="definition">
-            <a href="{{ source_base_url }}/{{ path|quote_path }}#L{{ number }}">{{ path }}:{{ number }}</a>
-        </div>
-    {% endfor %}
-    </div>
-    {% endif %}
+    {# script.js replaces this with the one of another type #}
+    {{ definition_groups(definitions) }}
 
     {# script.js replaces this with the one of another directory #}
     <div class="references">
@@ -106,7 +112,7 @@
         {% set next = offset + files|length %}
         {% if next < file_count %}
         <a class="button more-files" rel="nofollow"
-            href="{{ ident_url }}?{% if current_directory %}dir={{ current_directory|quote_param }}&{% endif %}offset={{ next }}">Show more files ({{ '{:,}'.format(file_count - next) }} left)</a>
+            href="{{ ident_url|add_params(dir=current_directory, type=current_type, offset=next) }}">Show more files ({{ '{:,}'.format(file_count - next) }} left)</a>
         {% endif %}
     </div>
 </div>

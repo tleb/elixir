@@ -419,44 +419,58 @@ async function showMoreFiles(link) {
   }
 }
 
-// Shows the references of the directory selected in the sidebar, which keeps its
-// filter and position. The rest of the page does not depend on the directory.
-function setupReferences() {
-  const references = document.querySelector('.references');
-  if (references === null) {
+// Parts of the page of an identifier, with the parameters of the URL they depend on
+const RESULTS = {
+  '.definitions': ['type'],
+  '.references': ['dir', 'offset'],
+};
+
+// Shows the type or the directory selected in the sidebar, which keeps its filter
+// and position. Only replaces the part of the page that changes.
+function setupResults() {
+  if (document.querySelector('.references') === null) {
     return;
   }
-  const sidebar = document.querySelector('.directories');
+  const links = Array.from(document.querySelectorAll('.types a, .directories a'));
+  let shown = new URLSearchParams(location.search);
   let controller;
 
-  const showDirectory = async url => {
+  const show = async url => {
+    const params = new URL(url).searchParams;
+    const parts = Object.keys(RESULTS)
+      .filter(part => RESULTS[part].some(name => params.get(name) !== shown.get(name)));
     controller?.abort();
     controller = new AbortController();
     const {signal} = controller;
-    references.classList.add('loading');
+    for (const part of Object.keys(RESULTS)) {
+      document.querySelector(part).classList.toggle('loading', parts.includes(part));
+    }
+    if (parts.length === 0) {
+      return;
+    }
+
     try {
       const page = await fetchPage(url, signal);
-      references.replaceChildren(...page.querySelector('.references').childNodes);
-      const current = page.querySelector('.directories [aria-current]')?.getAttribute('href');
-      for (const link of sidebar.querySelectorAll('a')) {
-        if (link.getAttribute('href') === current) {
-          link.setAttribute('aria-current', 'true');
-        } else {
-          link.removeAttribute('aria-current');
-        }
+      // The page has the same links, that keep the other parameters of its URL
+      page.querySelectorAll('.types a, .directories a').forEach((link, i) => {
+        links[i].href = link.getAttribute('href');
+        links[i].ariaCurrent = link.ariaCurrent;
+      });
+      for (const part of parts) {
+        document.querySelector(part).replaceWith(page.querySelector(part));
       }
-      references.classList.remove('loading');
-      references.scrollIntoView();
+      shown = params;
+      document.querySelector(parts[0]).scrollIntoView();
     } catch {
       if (!signal.aborted) {
-        references.classList.remove('loading');
+        parts.forEach(part => document.querySelector(part).classList.remove('loading'));
         location.href = url;
       }
     }
   };
 
   document.addEventListener('click', e => {
-    const link = e.target.closest('.directories a, .more-files');
+    const link = e.target.closest('.types a, .directories a, .more-definitions, .more-files');
     if (link === null || e.ctrlKey || e.metaKey || e.shiftKey) {
       return;
     }
@@ -464,13 +478,21 @@ function setupReferences() {
     if (link.matches('.more-files')) {
       showMoreFiles(link);
     } else {
-      if (link.href !== location.href) {
-        history.pushState(null, '', link.href);
+      // Not the URL of the link, as the last click can still be loading
+      const name = link.closest('.types') ? 'type' : 'dir';
+      const params = new URLSearchParams(location.search);
+      params.delete('offset');
+      params.delete('type_offset');
+      params.delete(name);
+      new URL(link.href).searchParams.getAll(name).forEach(value => params.set(name, value));
+      const url = link.href.split('?')[0] + (params.size ? `?${params}` : '');
+      if (url !== location.href) {
+        history.pushState(null, '', url);
       }
-      showDirectory(link.href);
+      show(url);
     }
   });
-  window.addEventListener('popstate', _ => showDirectory(location.href));
+  window.addEventListener('popstate', _ => show(location.href));
 }
 
 /* Scrolling */
@@ -553,7 +575,7 @@ document.addEventListener('DOMContentLoaded', _ => {
 
   setupSidebar();
   setupSidebarFilter();
-  setupReferences();
+  setupResults();
   setupLineRangeHandlers();
   setupCurrentSymbol();
   setupKeyboardScrolling();
