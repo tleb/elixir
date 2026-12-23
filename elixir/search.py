@@ -18,7 +18,9 @@
 Each gets a score, mostly from how it matches: the same name, then names that
 start with the text, then those that have it at the start of a word, then those
 that have its words with others between them, then elsewhere. Names that are used
-a lot are above those that are not."""
+a lot are above those that are not.
+
+"struct clk" only finds structs, and "clk(" functions and macros."""
 
 import math
 import re
@@ -141,15 +143,23 @@ def score_path(text: str, path: str, words: bool) -> Suggestion:
 
 
 # The name in code such as "struct clk *", "kfree(ptr);" or "&init_task"
-_CODE = re.compile(r"[&*\s]*(?:(?:struct|union|enum)\s+)?(\w+)\s*(?:\(.*|[*;,\s]*)", re.ASCII)
+_CODE = re.compile(r"[&*\s]*(?:(struct|union|enum)\s+)?(\w+)\s*(?:(\().*|[*;,\s]*)", re.ASCII)
 
 
-def get_searched_ident(text: str) -> str:
+# Returns the name, and the ctags types that it can have or None for all
+def parse_searched_ident(text: str) -> tuple[str, list[str] | None]:
     match = _CODE.fullmatch(text)
-    return match.group(1) if match else text
+    if not match:
+        return text, None
+    keyword, name, parenthesis = match.groups()
+    if keyword:
+        return name, [keyword]
+    return name, ["function", "prototype", "macro", "define"] if parenthesis else None
 
 
-def _find_best(q: Query, version: str, text: str, names: list[FoundIdent]) -> dict[str, Suggestion]:
+def _find_best(
+    q: Query, version: str, text: str, names: list[FoundIdent], types: list[str] | None = None
+) -> dict[str, Suggestion]:
     """The best of these names, at least MAX_SUGGESTIONS if the version defines as many"""
     # Kinds are only known for names of the version. They can only lower a score,
     # so this is the highest that each name can get.
@@ -162,7 +172,7 @@ def _find_best(q: Query, version: str, text: str, names: list[FoundIdent]) -> di
         if sum(score > highest[start][0] for score in scores) >= MAX_SUGGESTIONS:
             break
         batch = [name for _, name in highest[start : start + size]]
-        for ident in q.get_defined(version, batch):
+        for ident in q.get_defined(version, batch, types):
             found[ident.name] = score_ident(text, ident)
         start, size = start + size, size * 2
     return found
@@ -174,15 +184,18 @@ def search(q: Query, version: str, text: str) -> list[Suggestion]:
     if not text:
         return []
 
+    ident_text, types = parse_searched_ident(text)
     found = {}
-    if len(text.strip("/")) >= 2:
+    if not types and len(text.strip("/")) >= 2:
         for path, words in q.find_paths(version, text):
             found[path] = score_path(text, path, words)
 
-    text = get_searched_ident(text)
+    text = ident_text
     if validate_ident(text) is not None:
-        idents = _find_best(q, version, text, q.find_names(text))
-        if text not in idents and (ident := q.find_used_ident(version, text)):
+        idents = _find_best(q, version, text, q.find_names(text), types)
+        # Its type is not known: with types, only if there is nothing else
+        missing = not idents if types else text not in idents
+        if missing and (ident := q.find_used_ident(version, text)):
             idents[text] = score_ident(text, ident)
         found.update(idents)
 
@@ -197,7 +210,7 @@ def find_closest(q: Query, version: str, text: str, idents: bool = True) -> list
         return []
     found = []
 
-    name = get_searched_ident(text)
+    name, _ = parse_searched_ident(text)
     if idents and validate_ident(name) is not None:
         max_distance = max(2, len(name) // 4)
         for ident, distance in q.find_closest_idents(version, name, max_distance):

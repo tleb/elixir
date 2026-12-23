@@ -44,7 +44,7 @@ from .query import (
     open_queries,
 )
 from .repo import decode
-from .search import Suggestion, find_closest, get_searched_ident, search
+from .search import Suggestion, find_closest, parse_searched_ident, search
 from .web_utils import (
     CURRENT_DIR,
     Config,
@@ -346,7 +346,7 @@ class SearchResource:
             text,
             f"{get_search_url(project, version)}?q={parse.quote_plus(text)}",
             closest=find_closest(query, version, text),
-            in_other_version=query.ident_exists(get_searched_ident(text), "A"),
+            in_other_version=query.ident_exists(parse_searched_ident(text)[0], "A"),
         )
 
 

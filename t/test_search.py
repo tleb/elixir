@@ -135,6 +135,14 @@ def names(root):
         ("clk_prepare(", ["clk_prepare", "clk_prepare_enable"]),
         ("clk_prepare(clk);", ["clk_prepare", "clk_prepare_enable"]),
         ("&slub_debug,", ["slub_debug"]),
+        # Only names of that type, without files
+        ("struct clk", ["clk"]),
+        ("struct config", ["config_item"]),
+        ("clk(", ["clk_prepare_enable", "clk_prepare", "devm_clk_prepare"]),
+        ("smp(", ["smp_processor_id"]),
+        # Nothing of that type, but it is used
+        ("enum clk", ["clk"]),
+        ("enum slub", []),
         ("struct", []),
         # In parts
         ("mmslub", ["mm/slub.c"]),

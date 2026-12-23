@@ -352,23 +352,24 @@ class Query:
 
     # Returns those of these names that a version defines, with their types. This takes
     # most of the time of a search: 0.5 ms per name, more for those used everywhere
-    def get_defined(self, version, names):
-        types = dict(
+    # types: the only ctags types to look for, all by default
+    def get_defined(self, version, names, types=None):
+        found = dict(
             self._execute(
                 """
                 SELECT d.identid, list(DISTINCT d.deftype)
                 FROM defs d JOIN version_objects vo ON vo.versionid = ? AND vo.blobid = d.blobid
                 WHERE d.identid IN (SELECT unnest(?::INTEGER[]))
-                  AND (d.deftype = 'compatible' OR list_contains(?::VARCHAR[], d.deftype))
+                  AND list_contains(?::VARCHAR[], d.deftype)
                 GROUP BY d.identid""",
                 [
                     self._versionid(version),
                     [name.identid for name in names],
-                    list(data.VALID_DEFTYPES),
+                    types or [*data.VALID_DEFTYPES, "compatible"],
                 ],
             ).fetchall()
         )
-        return [name._replace(types=types[name.identid]) for name in names if name.identid in types]
+        return [name._replace(types=found[name.identid]) for name in names if name.identid in found]
 
     # The same for names that are spelled about the same: with few different letters,
     # among those that have the most trigrams of the text
