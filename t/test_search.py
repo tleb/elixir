@@ -119,11 +119,16 @@ def names(root):
         ("smp", ["smp", "CONFIG_SMP"]),
         ("sched", ["sched", "kernel/sched/"]),
         ("slub", ["CONFIG_SLUB", "mm/slub.c", "slub_debug"]),
+        # With other words between
+        ("clk_enable", ["clk_prepare_enable"]),
+        ("clk_change", ["clk_pre_rate_change"]),
+        ("cl_prep_en", ["clk_prepare_enable"]),
+        ("enable_clk", []),
         # In another case, or elsewhere in the name
         ("CLK_PREPARE", ["clk_prepare"]),
         ("arm_smccc", ["ARM_smccc_Smc"]),
         ("operations", ["file_operations"]),
-        ("config", ["CONFIG_SMP", "config_item", "CONFIG_SLUB"]),
+        ("config", ["config_item", "CONFIG_SMP", "CONFIG_SLUB"]),
         # As in code
         ("struct file_operations", ["file_operations"]),
         ("struct file_operations *", ["file_operations"]),

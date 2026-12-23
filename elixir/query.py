@@ -39,11 +39,6 @@ def _placeholders(values):
     return ", ".join("?" * len(values))
 
 
-# The names that start with a prefix are those in [prefix, _after_prefix(prefix)[
-def _after_prefix(prefix):
-    return prefix[:-1] + chr(ord(prefix[-1]) + 1)
-
-
 # An indexed identifier in the text of a file: text[start:end]
 # In Kconfig files, the text does not have all of the name: see families.ident_name()
 class IdentToken(NamedTuple):
@@ -81,6 +76,22 @@ class FileSymbol(NamedTuple):
     name: str
     type: str
     line: int
+
+
+# The words of a name, as they are searched: "clk_rate" is "clk", then "_rate"
+def split_words(text):
+    return re.findall("_*[^_]+(?:_+$)?", text) or [text]
+
+
+# Whether a name has these words in this order, there can be others between them
+def has_words(words, name):
+    position = 0
+    for word in words:
+        position = name.find(word, position)
+        if position == -1:
+            return False
+        position += len(word)
+    return True
 
 
 # One symbol per file, from a list that can have several, sorted by path
@@ -288,28 +299,33 @@ class Query:
     def get_file_raw(self, version, path):
         return repo.get_file(self.repo_dir, self._tag(version), path)
 
-    # The names that start with a text, the most used ones of all versions
-    # CONFIG_FOO_BAR starts with foo too
+    # The names that have the words of a text, in any case, the most used ones of all
+    # versions. Those of this exact name are always there.
     def find_names(self, text):
-        config = "CONFIG_" + text.upper()
-        # A range is faster than starts_with(), as idents is sorted by name. OR
-        # instead of UNION would read all names.
+        words = split_words(text.lower())
+        # These trigrams cover the words. The others would only remove some of the names
+        # that have the same ones in another order.
+        trigrams = {
+            trigram
+            for word in words
+            if len(word) >= 3
+            for trigram in [word[-3:], *(word[i : i + 3] for i in range(0, len(word) - 2, 3))]
+        }
+        if not trigrams:
+            # Too short: names that start with it
+            trigrams = {f"  {text.lower()}"[:4][-3:]}
         rows = self._execute(
             """
-            (SELECT identid, name, nrefs FROM idents
-             WHERE name >= ? AND name < ? AND (has_def OR has_comp)
-             ORDER BY nrefs DESC LIMIT 50)
+            WITH found AS (
+                SELECT rank FROM trigrams WHERE trigram IN (SELECT unnest(?::VARCHAR[]))
+                GROUP BY rank HAVING count(*) = ? ORDER BY rank LIMIT 1000)
+            SELECT identid, name, nrefs FROM idents JOIN found USING (rank)
             UNION
-            (SELECT identid, name, nrefs FROM idents
-             WHERE name >= ? AND name < ? AND has_def
-             ORDER BY nrefs DESC LIMIT 50)
-            UNION
-            SELECT identid, name, nrefs FROM idents WHERE name = ? AND (has_def OR has_comp)
-            UNION
-            SELECT identid, name, nrefs FROM idents WHERE name = ? AND has_def""",
-            [text, _after_prefix(text), config, _after_prefix(config), text, config],
+            SELECT identid, name, nrefs FROM idents
+            WHERE name IN (?, ?) AND (has_def OR has_comp)""",
+            [list(trigrams), len(trigrams), text, "CONFIG_" + text.upper()],
         ).fetchall()
-        return [FoundIdent(*row) for row in rows]
+        return [FoundIdent(*row) for row in rows if has_words(words, row[1].lower())]
 
     # A name that a version uses, it can be without defining it. None if it does not
     def find_used_ident(self, version, name):
@@ -321,21 +337,6 @@ class Query:
             [self._versionid(version), self._identid(name, "A")],
         ).fetchone()
         return FoundIdent(*row) if row else None
-
-    # Like find_names(), for those that contain a text of at least 3 letters, in any case
-    def find_names_containing(self, text):
-        text = text.lower()
-        # These trigrams cover the text. The others would only remove some of the
-        # names that have the same ones in another order.
-        trigrams = {text[i : i + 3] for i in range(0, len(text) - 2, 3)} | {text[-3:]}
-        rows = self._execute(
-            """
-            SELECT rank FROM trigrams WHERE trigram IN (SELECT unnest(?::VARCHAR[]))
-            GROUP BY rank HAVING count(*) = ? ORDER BY rank LIMIT 1000""",
-            [list(trigrams), len(trigrams)],
-        ).fetchall()
-        names = self._names_by_rank([rank for (rank,) in rows])
-        return [name for name in names if text in name.name.lower()][:50]
 
     # Those with the most references first
     def _names_by_rank(self, ranks):

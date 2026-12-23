@@ -16,15 +16,16 @@
 """What the search bar suggests: identifiers, files and directories together.
 
 Each gets a score, mostly from how it matches: the same name, then names that
-start with the text, then those that have it at the start of a word, then
-elsewhere. Names that are used a lot are above those that are not."""
+start with the text, then those that have it at the start of a word, then those
+that have its words with others between them, then elsewhere. Names that are used
+a lot are above those that are not."""
 
 import math
 import re
 from typing import NamedTuple
 
 from .families import is_config
-from .query import FoundIdent, Query
+from .query import FoundIdent, Query, has_words, split_words
 from .web_utils import validate_ident
 
 MAX_SUGGESTIONS = 10
@@ -62,16 +63,6 @@ class Suggestion(NamedTuple):
     name: str
 
 
-def _has_parts(parts: list[str], name: str) -> bool:
-    position = 0
-    for part in parts:
-        position = name.find(part, position)
-        if position == -1:
-            return False
-        position += len(part)
-    return True
-
-
 def _starts_word(text: str, name: str) -> bool:
     return re.search(rf"(?<![a-z0-9]){re.escape(text)}", name) is not None
 
@@ -81,21 +72,27 @@ def score_ident(text: str, ident: FoundIdent) -> Suggestion:
     if ident.name == text:
         return Suggestion(200, kind, ident.name)
 
+    penalty = 0 if has_words(split_words(text), ident.name) else 6
     text = text.lower()
     name = ident.name.lower()
     # CONFIG_SMP is also a match for "smp", at the start
     if is_config(ident.name) and not "config_".startswith(text[:7]):
         name = name.removeprefix("config_")
+        penalty = 0
 
     if name == text:
         score = 90
     elif name.startswith(text):
         score = 78
     elif _starts_word(text, name):
-        score = 58
-    else:
+        score = 72
+    elif text in name:
         score = 44
-    score += 4 * math.log10(1 + ident.nrefs)
+    elif _starts_word(split_words(text)[0], name):
+        score = 68
+    else:
+        score = 34
+    score += 4 * math.log10(1 + ident.nrefs) - penalty
     score -= min(10, 0.3 * (len(name) - len(text)))
     return Suggestion(score + KIND_SCORES.get(kind, 0), kind, ident.name)
 
@@ -114,7 +111,7 @@ def score_path(text: str, path: str, words: bool) -> Suggestion:
     extra_length = abs(len(base) - len(text_base)) * 0.2
     if name == text:
         score = 110
-    elif not _has_parts(text.split("/"), name):
+    elif not has_words(text.split("/"), name):
         score = 34 if words else 20
         extra_length = (len(name) - len(text)) * 0.5
     elif base == text_base:
@@ -184,15 +181,10 @@ def search(q: Query, version: str, text: str) -> list[Suggestion]:
 
     text = get_searched_ident(text)
     if validate_ident(text) is not None:
-        names = q.find_names(text)
-        idents = _find_best(q, version, text, names)
+        idents = _find_best(q, version, text, q.find_names(text))
         if text not in idents and (ident := q.find_used_ident(version, text)):
             idents[text] = score_ident(text, ident)
         found.update(idents)
-        # This one is slower
-        if len(text) >= 3 and len(found) < MAX_SUGGESTIONS:
-            others = [name for name in q.find_names_containing(text) if name not in names]
-            found.update(_find_best(q, version, text, others))
 
     return sorted(found.values(), key=lambda s: (-s.score, len(s.name), s.name))[:MAX_SUGGESTIONS]
 
