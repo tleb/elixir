@@ -111,7 +111,7 @@
         </div>
         {% set next = offset + files|length %}
         {% if next < file_count %}
-        <a class="button more-files" rel="nofollow"
+        <a class="button more" data-list=".files" rel="nofollow"
             href="{{ ident_url|add_params(dir=current_directory, type=current_type, offset=next) }}">Show more files ({{ '{:,}'.format(file_count - next) }} left)</a>
         {% endif %}
     </div>

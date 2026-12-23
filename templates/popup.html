@@ -6,7 +6,7 @@
 {% if not definition_count %}
 <p class="muted">Not defined in this version.</p>
 {% endif %}
-{{ definition_groups(definitions) }}
+{{ definition_groups(definitions, popup=true) }}
 <p class="muted">{{ reference_count|count('reference') }} in {{ file_count|count('file') }}</p>
 <div class="files">
     {{ file_sections(files) }}

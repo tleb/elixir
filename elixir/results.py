@@ -28,8 +28,10 @@ from .repo import decode
 FILES_PER_PAGE = 300
 # This shows 90% of the files of Linux in full
 LINES_PER_FILE = 6
-# Without a type in the URL. Struct members can have thousands of definitions
-DEFINITIONS_PER_TYPE = 10
+# Struct members can have thousands of definitions. The second one is for pages that
+# only have one type. Each definition can be in another file to read.
+DEFINITIONS_PER_TYPE = 100
+DEFINITIONS_PER_PAGE = 300
 # Some files have all of their code on one line
 MAX_CODE_LENGTH = 200
 BINDINGS_DIR = "Documentation/devicetree/bindings/"
@@ -56,13 +58,15 @@ class File(NamedTuple):
     rest: list[int]
 
 
-# more: number of definitions that are not in lines
+# more: number of definitions that are after those of lines
+# next: number of definitions that come before those
 class Definitions(NamedTuple):
     type: str
     title: str
     count: int
     lines: list[CodeLine]
     more: int
+    next: int
 
 
 # files: number of files with references
@@ -108,6 +112,14 @@ def read_lines(
     return result
 
 
+# Returns the lines to show, about count of them, and the others
+def split_lines(lines: list, count: int) -> tuple[list, list]:
+    # The line that says "1 more" would take as much space
+    if len(lines) <= count + 1:
+        return lines, []
+    return lines[:count], lines[count:]
+
+
 # Gives a type to documentation, that is shown like definitions
 def add_types(documentation: list[SymbolInstance]) -> list[SymbolInstance]:
     return [
@@ -116,30 +128,20 @@ def add_types(documentation: list[SymbolInstance]) -> list[SymbolInstance]:
     ]
 
 
-# per_type: number of definitions to show
-# only: a type, to show all of its definitions and no others
-def get_definitions(symbols: list[SymbolInstance], per_type: int, only: str | None) -> list[tuple]:
-    """(type, (path, line) pairs, number of those left out), in the same order"""
+# per_type: number of definitions to show, about
+# offset: number of definitions to skip
+def get_definitions(symbols: list[SymbolInstance], per_type: int, offset: int = 0) -> list[tuple]:
+    """(type, total, (path, line) pairs, those left out after them), in the same order"""
     result = []
     for type, group in groupby(symbols, key=lambda symbol: symbol.type):
-        if only in (None, type):
-            lines = [(symbol.path, line) for symbol in group for line in symbol.lines]
-            shown = lines if only else lines[:per_type]
-            result.append((type, shown, len(lines) - len(shown)))
+        lines = [(symbol.path, line) for symbol in group for line in symbol.lines]
+        result.append((type, len(lines), *split_lines(lines[offset:], per_type)))
     return result
 
 
 def get_title(type: str, count: int) -> str:
     title = TITLES.get(type) or f"{type.capitalize()} definition"
     return title if count == 1 else title + "s"
-
-
-# Returns the lines to show, about per_file of them, and the others
-def split_lines(lines: list[int], per_file: int) -> tuple[list[int], list[int]]:
-    # The line that says "1 more" would take as much space
-    if len(lines) <= per_file + 1:
-        return lines, []
-    return lines[:per_file], lines[per_file:]
 
 
 # Two levels of directories, with their number of files. Files are sorted by path.

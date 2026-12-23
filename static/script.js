@@ -400,9 +400,9 @@ async function fetchPage(url, signal) {
   return new DOMParser().parseFromString(await response.text(), 'text/html');
 }
 
-// Adds the next files below those of the page. Without this, the link opens a
-// page that only has those.
-async function showMoreFiles(link) {
+// Adds what follows to the list that is above the link. Without this, the link
+// opens a page that only has that.
+async function showMore(link) {
   if (link.classList.contains('loading')) {
     return;
   }
@@ -410,18 +410,20 @@ async function showMoreFiles(link) {
   const page = await fetchPage(link.href).catch(_ => null);
   link.classList.remove('loading');
   if (!link.isConnected) {
-    // Another directory was selected
+    // Another type or directory was selected
   } else if (page === null) {
     location.href = link.href;
   } else {
-    document.querySelector('.files').append(...page.querySelectorAll('.files > section'));
-    link.replaceWith(...page.querySelectorAll('.more-files'));
+    const list = page.querySelector(link.dataset.list);
+    const next = list.nextElementSibling;
+    link.previousElementSibling.append(...list.children);
+    link.replaceWith(...(next ? [next] : []));
   }
 }
 
 // Parts of the page of an identifier, with the parameters of the URL they depend on
 const RESULTS = {
-  '.definitions': ['type'],
+  '.definitions': ['type', 'type_offset'],
   '.references': ['dir', 'offset'],
 };
 
@@ -470,13 +472,13 @@ function setupResults() {
   };
 
   document.addEventListener('click', e => {
-    const link = e.target.closest('.types a, .directories a, .more-definitions, .more-files');
+    const link = e.target.closest('.types a, .directories a, .more');
     if (link === null || e.ctrlKey || e.metaKey || e.shiftKey) {
       return;
     }
     e.preventDefault();
-    if (link.matches('.more-files')) {
-      showMoreFiles(link);
+    if (link.matches('.more')) {
+      showMore(link);
     } else {
       // Not the URL of the link, as the last click can still be loading
       const name = link.closest('.types') ? 'type' : 'dir';

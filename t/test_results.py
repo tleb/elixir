@@ -39,12 +39,18 @@ def test_split_code():
 def test_definitions():
     symbols = [SymbolInstance(f"{i}.c", [i], "member") for i in range(12)]
     symbols.append(SymbolInstance("a.c", [3], "function"))
-    limited = results.get_definitions(symbols, 10, None)
-    assert [(type, len(lines), more) for type, lines, more in limited] == [
-        ("member", 10, 2),
-        ("function", 1, 0),
-    ]
-    assert [len(lines) for _, lines, _ in results.get_definitions(symbols, 10, "member")] == [12]
+    # Never leaves out only one
+    for per_type, offset, members, rest in (
+        (10, 0, 10, 2),
+        (11, 0, 12, 0),
+        (5, 5, 5, 2),
+        (5, 10, 2, 0),
+    ):
+        shown = results.get_definitions(symbols, per_type, offset)
+        assert [(type, len(lines), len(more)) for type, _, lines, more in shown] == [
+            ("member", members, rest),
+            ("function", 0 if offset else 1, 0),
+        ]
 
 
 def test_titles():
@@ -106,7 +112,7 @@ def get_files(page):
 
 def get_definitions(page):
     """title -> [(path:line, code)]"""
-    text = page.text.split('<div class="definitions"')[1].split("</div>")[0]
+    text = page.text.split('<div class="definitions"')[1].split('<div class="references"')[0]
     return {
         re.sub("<.*?>", "", section.split("</h2>")[0]): [
             tuple(html.unescape(re.sub("<.*?>", "", part)) for part in definition)
@@ -154,6 +160,18 @@ def test_definitions_page(client):
     }
 
 
+def test_more_definitions(client, monkeypatch):
+    url = "/linux/v6.1/C/ident/shared"
+    monkeypatch.setattr(results, "DEFINITIONS_PER_TYPE", 1)
+    page = client.simulate_get(url)
+    assert [path for path, _ in get_definitions(page)["Variable definitions 3"]] == ["a.c:2"]
+    assert f'href="{url}?type=variable&amp;type_offset=1">Show more (2 left)' in page.text
+    page = client.simulate_get(url + "?type=variable&type_offset=1")
+    paths = [path for path, _ in get_definitions(page)["Variable definitions 3"]]
+    assert paths == ["copy/lib.c:2", "lib.c:2"]
+    assert "Show more" not in page.text
+
+
 def test_references_page(client, monkeypatch):
     url = "/linux/v6.1/ident/led_count"
     expected = {
@@ -173,7 +191,7 @@ def test_references_page(client, monkeypatch):
     assert f'href="{url}?offset=1"' in page.text
     page = client.simulate_get(url + "?offset=1")
     assert get_files(page) == {"drivers/led.c": expected["drivers/led.c"]}
-    assert "more-files" not in page.text
+    assert "Show more" not in page.text
     for offset in ("-1", "x", ""):
         page = client.simulate_get(url, params={"offset": offset})
         assert get_files(page) == {"a.c": expected["a.c"]}

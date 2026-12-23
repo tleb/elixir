@@ -380,8 +380,8 @@ class IdentSearchResource:
 
 
 # Returns the number of files that come before those of this page
-def get_offset(req) -> int:
-    offset = req.get_param("offset") or ""
+def get_offset(req, name: str) -> int:
+    offset = req.get_param(name) or ""
     return int(offset) if re.fullmatch("[0-9]{1,9}", offset) else 0
 
 
@@ -421,8 +421,9 @@ class IdentResource:
             family,
             ident,
             directory=(req.get_param("dir") or "").strip("/"),
-            offset=get_offset(req),
+            offset=get_offset(req, "offset"),
             type=req.get_param("type"),
+            type_offset=get_offset(req, "type_offset"),
         )
 
 
@@ -844,7 +845,7 @@ def generate_source_page(
 # Returns the part of the template context that ident pages and popups share
 # definitions: see Query.get_definitions(), with documentation that has types
 # files: files with references to show, among all of them
-# only: type of definitions to show, all if None
+# definitions_offset: number of definitions of each type to skip
 def get_results_context(
     q: Query,
     project: str,
@@ -855,10 +856,10 @@ def get_results_context(
     files: list[SymbolInstance],
     definitions_per_type: int = results.DEFINITIONS_PER_TYPE,
     lines_per_file: int = results.LINES_PER_FILE,
-    only: str | None = None,
+    definitions_offset: int = 0,
 ) -> dict[str, Any]:
-    by_type = results.get_definitions(definitions, definitions_per_type, only)
-    lines = [line for _, shown, _ in by_type for line in shown]
+    by_type = results.get_definitions(definitions, definitions_per_type, definitions_offset)
+    lines = [line for _, _, shown, _ in by_type for line in shown]
     by_file = [(file.path, *results.split_lines(file.lines, lines_per_file)) for file in files]
     lines += [(path, line) for path, shown, _ in by_file for line in shown]
     code = results.read_lines(q, version, ident, lines)
@@ -869,16 +870,17 @@ def get_results_context(
         "definitions": [
             results.Definitions(
                 type,
-                results.get_title(type, len(shown) + more),
-                len(shown) + more,
+                results.get_title(type, count),
+                count,
                 [code[line] for line in shown],
-                more,
+                len(rest),
+                definitions_offset + len(shown),
             )
-            for type, shown, more in by_type
+            for type, count, shown, rest in by_type
         ],
         # To align the code
         "path_width": max(
-            (len(f"{path}:{line}") for _, shown, _ in by_type for path, line in shown), default=0
+            (len(f"{path}:{line}") for _, _, shown, _ in by_type for path, line in shown), default=0
         ),
         "files": [
             results.File(path, [code[path, line] for line in shown], rest)
@@ -917,6 +919,7 @@ def generate_ident_popup(
 # directory: only show the references of this directory, all if empty
 # offset: number of files with references to skip
 # type: only show the definitions of this type, or documentation, all if None
+# type_offset: number of them to skip
 def generate_ident_page(
     ctx: RequestContext,
     q: Query,
@@ -927,6 +930,7 @@ def generate_ident_page(
     directory: str,
     offset: int,
     type: str | None,
+    type_offset: int,
 ) -> tuple[int, str]:
 
     definitions = q.get_definitions(version, ident, family)
@@ -956,12 +960,25 @@ def generate_ident_page(
 
     symbols = definitions + documentation
     types = Counter(symbol.type for symbol in symbols for _ in symbol.lines)
-    if type not in types:
-        type = None
+    if type in types:
+        symbols = [symbol for symbol in symbols if symbol.type == type]
+        per_type = results.DEFINITIONS_PER_PAGE
+    else:
+        type, type_offset, per_type = None, 0, results.DEFINITIONS_PER_TYPE
 
     data = {
         **get_layout_template_context(ctx, url, project, version),
-        **get_results_context(q, project, version, family, ident, symbols, page, only=type),
+        **get_results_context(
+            q,
+            project,
+            version,
+            family,
+            ident,
+            symbols,
+            page,
+            definitions_per_type=per_type,
+            definitions_offset=type_offset,
+        ),
         "searched_text": ident,
         # To remove the limit to a family
         "limit": FAMILIES[family].limit,

@@ -884,7 +884,6 @@ details:not([open]) > :not(summary) {
 }
 
 .definition,
-.more-definitions,
 .files {
   font-family: var(--mono);
   font-size: 0.95rem;

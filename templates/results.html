@@ -6,11 +6,13 @@
     {%- endfor -%}
 {%- endmacro %}
 
-{# groups: of definitions, and documentation #}
-{% macro definition_groups(groups) %}
+{# groups: of definitions, and documentation
+   popup: links to the others lead to the page of the identifier #}
+{% macro definition_groups(groups, popup=false) %}
 <div class="definitions" style="--path: {{ path_width }}ch">
 {% for group in groups %}
     <h2>{{ group.title }} {%- if group.count > 1 %} <span>{{ '{:,}'.format(group.count) }}</span>{% endif %}</h2>
+    <div class="definition-list">
     {% for line in group.lines %}
     {% set directory, name = line.path|split_path %}
     <a class="definition" href="{{ source_base_url }}/{{ line.path|quote_path }}#L{{ line.number }}">
@@ -18,8 +20,12 @@
         <code>{{ code(line) }}</code>
     </a>
     {% endfor %}
-    {% if group.more %}
-    <a class="more-definitions" rel="nofollow" href="{{ ident_url|add_params(dir=current_directory, type=group.type) }}">{{ '{:,}'.format(group.more) }} more</a>
+    </div>
+    {% if group.more and popup %}
+    <a rel="nofollow" href="{{ ident_url|add_params(type=group.type) }}">{{ '{:,}'.format(group.more) }} more</a>
+    {% elif group.more %}
+    <a class="button more" data-list=".definition-list" rel="nofollow"
+        href="{{ ident_url|add_params(dir=current_directory, type=group.type, type_offset=group.next) }}">Show more ({{ '{:,}'.format(group.more) }} left)</a>
     {% endif %}
 {% endfor %}
 </div>
