@@ -23,6 +23,7 @@ import os
 import re
 from collections import Counter, namedtuple
 from html import escape
+from pathlib import Path
 from typing import Any
 from urllib import parse
 
@@ -1028,6 +1029,19 @@ def add_params(url: str, **params: Any) -> str:
     return f"{url}?{query}" if query else url
 
 
+# Returns the URL of each static file, with a checksum: browsers can keep them for a
+# long time, see docker/000-default.conf
+def get_static_urls() -> dict[str, str]:
+    static = Path(CURRENT_DIR, "static")
+    urls = {}
+    for file in static.rglob("*"):
+        if file.is_file():
+            name = file.relative_to(static).as_posix()
+            hash = hashlib.sha256(file.read_bytes()).hexdigest()[:12]
+            urls[name] = f"/static/{name}?h={hash}"
+    return urls
+
+
 def get_jinja_env():
     loader = jinja2.FileSystemLoader(os.path.join(CURRENT_DIR, "templates"))
     env = jinja2.Environment(loader=loader, autoescape=True)
@@ -1035,6 +1049,8 @@ def get_jinja_env():
     env.filters["add_params"] = add_params
     env.filters["split_path"] = split_path
     env.filters["count"] = format_count
+    # Fails when the file does not exist
+    env.globals["static_url"] = get_static_urls().__getitem__
     return env
 
 

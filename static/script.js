@@ -546,7 +546,7 @@ function updateBannerContents(msg) {
 }
 
 function updateMessageBanner() {
-  fetch('/static/messages.json')
+  fetch(document.getElementById('messages').href)
     .then(r => r.json())
     .then(messages => {
       updateBannerContents(randomChoice(messages));
@@ -554,7 +554,7 @@ function updateMessageBanner() {
 }
 
 function cycleBanner(delay=500) {
-  fetch('/static/messages.json')
+  fetch(document.getElementById('messages').href)
     .then(r => r.json())
     .then(messages => {
       cycleBannerWithData(messages, delay);

@@ -17,10 +17,12 @@
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
+import hashlib
 import html
 import posixpath
 import re
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from urllib.parse import quote, unquote, urldefrag, urljoin
 
 import history
@@ -249,6 +251,22 @@ def test_compatible_strings_are_part_of_everything(client):
     assert search("A") == search("B")
     assert all(search("A").values())
     assert not any(search("C").values())
+
+
+def test_static_files(pages):
+    static = Path(web.CURRENT_DIR, "static")
+    text = "".join(page.text for page in pages.values() if is_html(page))
+    urls = set(re.findall(r"""["']/static/(.*?)["']""", text))
+    names = {url.partition("?")[0] for url in urls}
+    assert names >= {"style.css", "script.js", "matches.js", "fonts/lxr.ttf", "img/2penguins.svg"}
+    for url in urls:
+        name, _, query = url.partition("?")
+        hash = hashlib.sha256((static / name).read_bytes()).hexdigest()[:12]
+        assert query == f"h={hash}"
+
+    # These files are not templates: their URLs would not have a checksum
+    for file in [*static.glob("*.css"), *static.glob("*.js")]:
+        assert "/static/" not in file.read_text(), file
 
 
 def test_error_page_is_escaped(client):

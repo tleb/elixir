@@ -17,16 +17,46 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
         {# For matches.js, as the server may send Referrer-Policy: no-referrer #}
         <meta name="referrer" content="same-origin">
-        <link rel="stylesheet" href="/static/style.css?v=30">
+        {# Here rather than in style.css, for their URLs to have a checksum #}
+        {% set icons = static_url('fonts/lxr.ttf') %}
+        {% set penguins = static_url('img/2penguins.svg') %}
+        {% set ubuntu = 'fonts/ubuntu/ubuntu-v14-cyrillic_greek_latin_latin-ext_greek-ext_cyrillic-ext-' %}
+        {% set regular = static_url(ubuntu ~ 'regular.woff2') %}
+        {% set bold = static_url(ubuntu ~ '700.woff2') %}
+        {% set italic = static_url(ubuntu ~ 'italic.woff2') %}
+        <style>
+            @font-face {
+                font-family: 'lxr';
+                src: url('{{ icons }}') format('truetype');
+            }
+            @font-face {
+                font-family: 'Ubuntu';
+                src: local('Ubuntu Regular'), local('Ubuntu-Regular'), url('{{ regular }}') format('woff2');
+            }
+            @font-face {
+                font-family: 'Ubuntu';
+                font-weight: 700;
+                src: local('Ubuntu Bold'), local('Ubuntu-Bold'), url('{{ bold }}') format('woff2');
+            }
+            @font-face {
+                font-family: 'Ubuntu';
+                font-style: italic;
+                src: local('Ubuntu Italic'), local('Ubuntu-Italic'), url('{{ italic }}') format('woff2');
+            }
+            :root {
+                --penguins: url('{{ penguins }}');
+            }
+        </style>
+        <link rel="stylesheet" href="{{ static_url('style.css') }}">
 
-        <link rel="preload" href="/static/img/2penguins.svg" as="image" />
+        <link rel="preload" href="{{ penguins }}" as="image" />
 
-        <link rel="preload" crossorigin href="/static/fonts/lxr.ttf" as="font" />
-        <link rel="preload" crossorigin href="/static/fonts/ubuntu/ubuntu-v14-cyrillic_greek_latin_latin-ext_greek-ext_cyrillic-ext-regular.woff2" as="font" />
-        <link rel="preload" crossorigin href="/static/fonts/ubuntu/ubuntu-v14-cyrillic_greek_latin_latin-ext_greek-ext_cyrillic-ext-700.woff2" as="font" />
-        <link rel="preload" crossorigin href="/static/fonts/ubuntu/ubuntu-v14-cyrillic_greek_latin_latin-ext_greek-ext_cyrillic-ext-italic.woff2" as="font" />
+        <link rel="preload" crossorigin href="{{ icons }}" as="font" />
+        <link rel="preload" crossorigin href="{{ regular }}" as="font" />
+        <link rel="preload" crossorigin href="{{ bold }}" as="font" />
+        <link rel="preload" crossorigin href="{{ italic }}" as="font" />
 
-        <link rel="preload" crossorigin href="/static/messages.json" as="fetch" />
+        <link rel="preload" crossorigin href="{{ static_url('messages.json') }}" as="fetch" id="messages" />
         {% block head %}
         {% endblock %}
         <script>
@@ -64,8 +94,8 @@
                 <a target="_blank" href="{{ elixir_repo_url }}">Elixir {{ elixir_version_string }}</a>
             </span>
         </footer>
-        <script src="/static/script.js?v=25"></script>
-        <script src="/static/search.js?v=1"></script>
+        <script src="{{ static_url('script.js') }}"></script>
+        <script src="{{ static_url('search.js') }}"></script>
         {% block scripts %}
         {% endblock %}
     </body>
