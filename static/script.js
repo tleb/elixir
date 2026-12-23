@@ -34,23 +34,34 @@ function filterResult(link, filter) {
   return result;
 }
 
-// Loads the list when the menu is opened. Its links lead to the root directory of
-// versions, make them lead to this page.
+// Loads the list with the page, for the menu to open at once, but only adds it to
+// the page when the menu is opened: Linux has thousands of versions. Its links lead
+// to the root directory of versions, make them lead to this page.
 function setupVersionMenu() {
   const menu = document.querySelector('.version-menu');
-  menu?.addEventListener('toggle', async _ => {
+  if (menu === null) {
+    return;
+  }
+  const load = async () => {
+    const response = await fetch(menu.dataset.list, {priority: 'low'}).catch(_ => null);
+    return response?.ok ? response.text().catch(_ => null) : null;
+  };
+  let list = load();
+
+  menu.addEventListener('toggle', async _ => {
     const link = menu.querySelector('.all-versions');
     if (!menu.open || link === null || link.classList.contains('loading')) {
       return;
     }
     link.classList.add('loading');
-    const response = await fetch(link.href).catch(_ => null);
+    const html = await list;
     link.classList.remove('loading');
-    if (!response?.ok) {
+    if (html === null) {
+      list = load();  // for the next time
       return;
     }
 
-    const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+    const page = new DOMParser().parseFromString(html, 'text/html');
     const versions = page.querySelector('.versions');
     const current = menu.querySelector('summary').textContent;
     for (const a of versions.querySelectorAll('a')) {

@@ -224,6 +224,30 @@ def test_menu(site):
     ]
 
 
+def test_menu_is_kept_by_browsers(site):
+    """Until the list changes: its URL has a hash"""
+    site.add_project("musl", ["v1.2.5"])
+    other = Site(site.root / "other")
+    other.add_project("musl", ["v1.2.5", "v1.2.6"])
+
+    def get_url(site, page):
+        page = site.get(page, headers={"Accept": "text/html"})
+        return re.search(r'data-list="(.*?)"', page.text)[1]
+
+    url = get_url(site, "/musl/v1.2.5/source")
+    assert get_url(site, "/musl/v1.2.5/source/none") == url
+    assert get_url(site, "/musl/v9/source") == url
+    response = site.get(url)
+    assert response.text.startswith('<ul class="versions"><li>')
+    assert "immutable" in response.headers["cache-control"]
+
+    # A process that still has the former list
+    new_url = get_url(other, "/musl/v1.2.6/source")
+    assert new_url != url
+    assert "cache-control" not in site.get(new_url).headers
+    assert "cache-control" not in site.get("/musl/versions").headers
+
+
 def test_menu_groups_by_name(site):
     site.add_project(
         "arm-trusted-firmware",

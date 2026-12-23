@@ -17,6 +17,7 @@
 #  along with Elixir.  If not, see <http://www.gnu.org/licenses/>.
 
 import datetime
+import hashlib
 import math
 import os
 import re
@@ -50,6 +51,7 @@ from .web_utils import (
     IdentConverter,
     ProjectConverter,
     RequestContext,
+    VersionList,
     get_elixir_repo_url,
     get_elixir_version_string,
     validate_ident,
@@ -144,6 +146,7 @@ def get_error_page(req, resp, exception):
             "current_project": project,
             "current_tag": version,
             "versionless_url": "source",
+            "version_list_url": get_version_list_url(req.context, project),
             "home_page_url": get_source_base_url(project, version),
             "source_base_url": get_source_base_url(project, version),
             "search_url": get_search_url(project, version),
@@ -425,18 +428,28 @@ class IdentResource:
 
 # Handles /{project}/versions, the contents of the version menu. It is not in each
 # page as Linux has thousands of versions
+# ?list=<hash> is for script.js: only the list, that browsers can keep
 class VersionsResource:
     def on_get(self, req, resp, project: str):
         query = req.context.queries.get(project)
         if not query:
             raise ElixirProjectError("Error", "Unknown project", status=falcon.HTTP_NOT_FOUND)
 
+        version_list = req.context.version_lists[project]
+        resp.content_type = falcon.MEDIA_HTML
+        hash = req.get_param("list")
+        if hash is not None:
+            resp.text = version_list.html
+            # During an update, processes can have different lists
+            if hash == version_list.hash:
+                resp.cache_control = ("public", "max-age=31536000", "immutable")
+            return
+
         version = query.get_version_name("latest") or "latest"
         url = get_source_base_url(project, version)
-        resp.content_type = falcon.MEDIA_HTML
         resp.text = req.context.jinja_env.get_template("versions.html").render(
             get_layout_template_context(req.context, url, project, version),
-            versions=query.version_menu,
+            version_list=version_list.html,
         )
 
 
@@ -492,6 +505,21 @@ def get_projects(queries: dict[str, Query]) -> list[ProjectEntry]:
     return [ProjectEntry(p, f"/{p}/latest/source") for p in queries]
 
 
+def get_version_lists(
+    queries: dict[str, Query], jinja_env: jinja2.Environment
+) -> dict[str, VersionList]:
+    template = jinja_env.get_template("version_list.html")
+    lists = {}
+    for project, query in queries.items():
+        html = template.render(project=project, versions=query.version_menu)
+        lists[project] = VersionList(html, hashlib.sha256(html.encode()).hexdigest()[:12])
+    return lists
+
+
+def get_version_list_url(ctx: RequestContext, project: str) -> str:
+    return f"/{project}/versions?list={ctx.version_lists[project].hash}"
+
+
 # Returns template context used by the layout template
 # url: URL of the page
 # project: name of the project
@@ -503,6 +531,7 @@ def get_layout_template_context(
         "projects": get_projects(ctx.queries),
         # Without the project and the version, ex: "source/mm/slub.c"
         "versionless_url": url.split("/", 3)[3],
+        "version_list_url": get_version_list_url(ctx, project),
         "elixir_version_string": ctx.config.version_string,
         "elixir_repo_url": ctx.config.repo_url,
         "source_base_url": get_source_base_url(project, version),
@@ -1017,10 +1046,13 @@ def error_serializer(req, resp, exception):
 # Builds and returns the Falcon application
 # root: directory of all projects, ex: "/srv/elixir-data/"
 def get_application(root):
+    queries = open_queries(root)
+    jinja_env = get_jinja_env()
     context = RequestContext(
         Config(ELIXIR_VERSION_STRING, ELIXIR_REPO_LINK),
-        open_queries(root),
-        get_jinja_env(),
+        queries,
+        jinja_env,
+        get_version_lists(queries, jinja_env),
     )
     app = falcon.App(
         middleware=[

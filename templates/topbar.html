@@ -10,7 +10,7 @@
         </nav>
     </details>
     {% if current_tag is defined %}
-    <details class="menu version-menu" data-page="{{ versionless_url }}">
+    <details class="menu version-menu" data-page="{{ versionless_url }}" data-list="{{ version_list_url }}">
         <summary class="icon-tag">{{ current_tag }}</summary>
         <div class="menu-panel">
             <div class="filter visible-if-js">
@@ -18,7 +18,7 @@
                 <span class="icon-filter"></span>
             </div>
             <nav aria-label="Versions">
-                {# Replaced by the list of this page when the menu is opened #}
+                {# script.js replaces it with the list when the menu is opened #}
                 <a class="all-versions" href="/{{ current_project }}/versions" rel="nofollow">All versions</a>
                 <div class="filter-results"></div>
             </nav>

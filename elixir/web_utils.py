@@ -39,11 +39,19 @@ class Config(NamedTuple):
     repo_url: str
 
 
+# The contents of the version menu of a project
+# hash: of the HTML, for browsers to keep it until it changes
+class VersionList(NamedTuple):
+    html: str
+    hash: str
+
+
 # Basic information about handled request - current Elixir configuration and configured Jinja environment
 class RequestContext(NamedTuple):
     config: Config
     queries: dict[str, Query]
     jinja_env: jinja2.Environment
+    version_lists: dict[str, VersionList]
 
 
 def validate_project(project: str) -> str | None:
